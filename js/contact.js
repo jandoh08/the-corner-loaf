@@ -4,7 +4,18 @@ import {
   PHONE_DISPLAY,
   WHATSAPP_NUMBER,
 } from './data.js';
-import { formatHour } from './helpers.js';
+import {
+  createWhatsAppLink,
+  formatHour,
+  validateContactMessage,
+  validateCustomerName,
+} from './helpers.js';
+
+const SUBMIT_COOLDOWN_MS = 1000;
+
+// Monday to Saturday, then Sunday last, so days with identical hours sit
+// next to each other and can be grouped into one row ("Monday to Friday").
+const hoursDisplayOrder = [...bakeDays, 'Sunday'];
 
 function buildWhatsAppUrl(name, message) {
   const text = [`Hi, it's ${name}.`, '', message].join('\n');
@@ -18,13 +29,79 @@ export function initContactForm() {
   const messageEl = document.getElementById('contact-message');
   if (!contactForm || !contactStatus || !nameEl || !messageEl) return;
 
+  const submitButton = contactForm.querySelector('button[type="submit"]');
+  const fields = [nameEl, messageEl];
+
+  let isSubmitting = false;
+  let cooldownId = null;
+  let hasSubmittedStatus = false;
+
   const showStatus = (message, isError) => {
+    hasSubmittedStatus = false;
     contactStatus.textContent = message;
     contactStatus.classList.toggle('is-error', isError);
   };
 
+  const clearSubmittedStatus = () => {
+    if (!hasSubmittedStatus) return;
+    hasSubmittedStatus = false;
+    contactStatus.replaceChildren();
+  };
+
+  const clearFieldError = (field) => {
+    if (!field.hasAttribute('aria-invalid')) return;
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+
+    const hasRemainingInvalid = fields.some((control) =>
+      control.hasAttribute('aria-invalid')
+    );
+
+    if (!hasRemainingInvalid && contactStatus.classList.contains('is-error')) {
+      showStatus('', false);
+    }
+  };
+
+  const clearAllFieldErrors = () => {
+    fields.forEach((field) => {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    });
+  };
+
+  const releaseCooldown = () => {
+    if (cooldownId !== null) {
+      clearTimeout(cooldownId);
+      cooldownId = null;
+    }
+    isSubmitting = false;
+    submitButton?.removeAttribute('aria-disabled');
+  };
+
+  const startCooldown = () => {
+    releaseCooldown();
+    isSubmitting = true;
+    submitButton?.setAttribute('aria-disabled', 'true');
+    cooldownId = setTimeout(releaseCooldown, SUBMIT_COOLDOWN_MS);
+  };
+
+  nameEl.addEventListener('input', () => {
+    if (nameEl.value.trim()) clearSubmittedStatus();
+    if (validateCustomerName(nameEl.value).valid) {
+      clearFieldError(nameEl);
+    }
+  });
+
+  messageEl.addEventListener('input', () => {
+    if (messageEl.value.trim()) clearSubmittedStatus();
+    if (validateContactMessage(messageEl.value).valid) {
+      clearFieldError(messageEl);
+    }
+  });
+
   contactForm.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
 
     const fail = (field, message) => {
       field.setAttribute('aria-invalid', 'true');
@@ -33,45 +110,41 @@ export function initContactForm() {
       field.focus();
     };
 
-    [nameEl, messageEl].forEach((field) => {
-      field.removeAttribute('aria-invalid');
-      field.removeAttribute('aria-describedby');
-    });
+    clearAllFieldErrors();
 
-    const name = nameEl.value.trim();
-    const message = messageEl.value.trim();
-
-    if (!name) {
-      fail(nameEl, 'Please enter your name.');
+    const nameCheck = validateCustomerName(nameEl.value);
+    if (!nameCheck.valid) {
+      fail(nameEl, nameCheck.error);
       return;
     }
 
-    if (!message) {
-      fail(messageEl, 'Please enter a message.');
+    const messageCheck = validateContactMessage(messageEl.value);
+    if (!messageCheck.valid) {
+      fail(messageEl, messageCheck.error);
       return;
     }
 
-    const url = buildWhatsAppUrl(name, message);
+    startCooldown();
+
+    const url = buildWhatsAppUrl(nameCheck.value, messageCheck.value);
     window.open(url, '_blank', 'noopener,noreferrer');
 
-    const fallback = document.createElement('a');
-    fallback.href = url;
-    fallback.target = '_blank';
-    fallback.rel = 'noopener noreferrer';
-    fallback.textContent = 'Open WhatsApp';
+    const fallback = createWhatsAppLink(url);
 
     contactStatus.classList.remove('is-error');
     contactStatus.replaceChildren(
-      `WhatsApp should open with your message pre-filled. Press send there to reach us. If nothing opens, `,
+      'WhatsApp should open with your message pre-filled. Press send there to reach us. If nothing opens, ',
       fallback,
       ` or call/message ${PHONE_DISPLAY}.`
     );
-  });
-}
+    hasSubmittedStatus = true;
 
-// Monday to Saturday, then Sunday last, so days with identical hours sit
-// next to each other and can be grouped into one row ("Monday to Friday").
-const hoursDisplayOrder = [...bakeDays, 'Sunday'];
+    contactForm.reset();
+    clearAllFieldErrors();
+  });
+
+  window.addEventListener('pagehide', releaseCooldown);
+}
 
 function describeHours(hours) {
   return hours
