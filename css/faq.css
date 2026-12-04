@@ -46,27 +46,24 @@
   outline-offset: 2px;
 }
 
-/* + and - in a circle. The second content line gives it empty alt text, so
-   screen readers do not read "plus"; the first line is the fallback for
-   browsers that do not understand that syntax. */
+/* Downward chevron drawn via SVG so it sits at exact geometric center
+   regardless of font glyph metrics, rotates on open, and stays silent to screen readers. */
 .faq-item summary::after {
-  content: '+';
-  content: '+' / '';
-  display: grid;
+  content: '';
   flex: none;
-  place-items: center;
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 50%;
-  background: var(--accent-color);
-  color: var(--primary-color);
-  font-size: var(--text-lg);
-  line-height: 1;
+  background-color: var(--accent-color);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b4513' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 L8 10.5 L12.5 6'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 0.9rem 0.9rem;
+  transition: transform 0.2s ease;
 }
 
 .faq-item[open] summary::after {
-  content: '−';
-  content: '−' / '';
+  transform: rotate(180deg);
 }
 
 .faq-body {
@@ -83,4 +80,19 @@
   color: var(--primary-color);
   font-weight: 700;
   text-underline-offset: 0.2em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-item summary::after {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .faq-item summary::after {
+    forced-color-adjust: none;
+    border: 1px solid ButtonText;
+    background-color: Canvas;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='CanvasText' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 L8 10.5 L12.5 6'/%3E%3C/svg%3E");
+  }
 }
