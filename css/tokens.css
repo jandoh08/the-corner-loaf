@@ -2,7 +2,7 @@
   --background-color: #fffdf8;
   --foreground-color: #261e18;
   --primary-color: #8b4513;
-  --primary-foreground-color: #ffffff;
+  --primary-foreground-color: #fff;
   --secondary-color: #4a2c0a;
   --accent-color: #f5deb3;
   --destructive-color: #b3261e;
@@ -13,7 +13,7 @@
   --muted-text-color: #5c5046;
   --border-color: #e8dfd3;
   --input-border-color: #85786b;
-  --shadow-color: rgba(74, 44, 10, 0.12);
+  --shadow-color: rgb(74 44 10 / 12%);
 
   --font-heading: 'Fraunces', Georgia, serif;
   --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
