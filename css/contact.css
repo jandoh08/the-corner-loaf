@@ -71,11 +71,6 @@
   width: 100%;
 }
 
-.contact-form .form-field:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
-}
-
 .contact-submit {
   display: inline-flex;
   align-items: center;
@@ -86,11 +81,6 @@
   white-space: normal;
   word-break: break-word;
   text-align: center;
-}
-
-.contact-submit:focus-visible {
-  outline: 3px solid var(--secondary-color);
-  outline-offset: 2px;
 }
 
 .contact-form-col,

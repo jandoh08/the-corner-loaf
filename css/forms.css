@@ -15,9 +15,7 @@
   background-color: var(--primary-foreground-color);
   color: var(--foreground-color);
   font-size: var(--text-base);
-  transition:
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 
 .form-field::placeholder {
@@ -26,7 +24,11 @@
 
 .form-field:focus {
   border-color: var(--primary-color);
-  box-shadow: 0 0 0 var(--border-width-thick) rgba(139, 69, 19, 0.12);
+}
+
+.form-field:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: 0;
 }
 
 .form-submit {
@@ -47,8 +49,8 @@
 }
 
 .form-submit:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
 }
 
 .form-field:focus:not(:focus-visible) {

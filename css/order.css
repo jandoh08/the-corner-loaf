@@ -71,7 +71,7 @@
 
 .order-type-option input:focus-visible + span {
   outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline-offset: 0;
 }
 
 .order-type-option input:disabled {
@@ -143,11 +143,6 @@
   line-height: var(--leading-tight);
 }
 
-.order-form .form-field:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
-}
-
 .order-form .form-field:disabled {
   background: var(--background-color);
   color: var(--muted-text-color);
@@ -165,12 +160,11 @@
   border-radius: 0;
   text-align: center;
   appearance: textfield;
-  -moz-appearance: textfield;
 }
 
 .stepper .form-field::-webkit-inner-spin-button,
 .stepper .form-field::-webkit-outer-spin-button {
-  -webkit-appearance: none;
+  appearance: none;
   margin: 0;
 }
 
@@ -207,7 +201,7 @@
   position: relative;
   z-index: 1;
   outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline-offset: 0;
 }
 
 .order-form .form-submit {

@@ -43,7 +43,7 @@
 
 .faq-item summary:focus-visible {
   outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline-offset: 0;
 }
 
 /* + and - in a circle. The second content line gives it empty alt text, so
