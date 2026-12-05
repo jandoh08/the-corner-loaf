@@ -208,6 +208,21 @@
   min-height: 2.75rem;
 }
 
+.order-total {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--surface-warm-color);
+  color: var(--secondary-color);
+  font-size: var(--text-base);
+  font-weight: 700;
+}
+
+.order-total[hidden] {
+  display: none;
+}
+
 .order-form .form-status a {
   color: inherit;
 }

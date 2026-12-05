@@ -1,11 +1,13 @@
-import { openingHours, weekdays } from './data.js';
+import { bakeItems, openingHours, weekdays } from './data.js';
 import {
   buildWhatsAppUrl,
   createWhatsAppLink,
+  formatPrice,
   formatSlotTime,
   getAvailableToday,
   getBakeryNow,
   getItemsForDay,
+  isBeforeClosingToday,
 } from './helpers.js';
 
 const PICKUP_ADDRESS = '17 Boundary Road, East Legon';
@@ -76,6 +78,7 @@ export function initOrderForm() {
   const quantity = document.getElementById('order-quantity');
   const nameInput = document.getElementById('order-name');
   const help = document.getElementById('order-form-help');
+  const totalEl = document.getElementById('order-total');
   const status = document.getElementById('order-status');
   const todayRadio = form?.querySelector('input[value="today-order"]');
   const preorderRadio = form?.querySelector('input[value="pre-order"]');
@@ -99,6 +102,33 @@ export function initOrderForm() {
   let todayAvailable = true;
   let availableToday = [];
   const isTodayOrder = () => todayRadio.checked;
+
+  // Fall back to default bounds if min/max attributes are omitted in markup
+  const min = Number(quantity.min) || 1;
+  const max = Number(quantity.max) || 10;
+
+  const clampValue = (rawValue) => {
+    const value = Math.trunc(Number(rawValue));
+    if (!Number.isFinite(value) || value < min) return min;
+    return Math.min(max, value);
+  };
+
+  const updateTotal = () => {
+    if (!totalEl) return null;
+
+    const product = bakeItems.find((item) => item.name === itemSelect.value);
+    if (!product) {
+      totalEl.hidden = true;
+      totalEl.textContent = '';
+      return null;
+    }
+
+    const qty = clampValue(quantity.value);
+    const total = product.price * qty;
+    totalEl.textContent = `Total: GH₵ ${total} (${qty} × ${formatPrice(product)})`;
+    totalEl.hidden = false;
+    return { product, qty, total };
+  };
 
   const refill = (select, placeholder, options) => {
     const previous = select.value;
@@ -124,6 +154,7 @@ export function initOrderForm() {
     }
 
     refill(itemSelect, placeholder, products.map(toOption));
+    updateTotal();
   };
 
   const updateTimes = (now = getBakeryNow()) => {
@@ -167,14 +198,43 @@ export function initOrderForm() {
     const now = getBakeryNow();
 
     availableToday = getAvailableToday(now);
-    todayAvailable = getTimeSlots(now.weekday, now.time).length > 0;
+    todayAvailable =
+      isBeforeClosingToday(now) &&
+      getTimeSlots(now.weekday, now.time).length > 0;
     todayRadio.disabled = !todayAvailable;
     (todayAvailable ? todayRadio : preorderRadio).checked = true;
     populateSelect(daySelect, 'Select a day', getUpcomingDays(now.weekday));
     updateType(now);
   };
 
+  const syncOrderAvailability = () => {
+    const now = getBakeryNow();
+    const wasTodayAvailable = todayAvailable;
+
+    availableToday = getAvailableToday(now);
+    todayAvailable =
+      isBeforeClosingToday(now) &&
+      getTimeSlots(now.weekday, now.time).length > 0;
+    todayRadio.disabled = !todayAvailable;
+
+    if (isTodayOrder() && !todayAvailable) {
+      preorderRadio.checked = true;
+      populateSelect(daySelect, 'Select a day', getUpcomingDays(now.weekday));
+      updateType(now);
+      return;
+    }
+
+    if (isTodayOrder()) {
+      updateTimes(now);
+    } else if (wasTodayAvailable !== todayAvailable) {
+      help.textContent = todayAvailable
+        ? 'Pre-order: pick the day you will collect, then choose from what is baked that day.'
+        : "Today's pick-up times are closed. Pick the day you will collect, then choose from what is baked that day.";
+    }
+  };
+
   setDefaults();
+  window.addEventListener('bakery:tick', syncOrderAvailability);
 
   const fields = [nameInput, daySelect, timeSelect, itemSelect, quantity];
 
@@ -213,21 +273,19 @@ export function initOrderForm() {
     updateChoices();
   });
 
-  // Fall back to default bounds if min/max attributes are omitted in markup
-  const min = Number(quantity.min) || 1;
-  const max = Number(quantity.max) || 10;
-
-  const clampValue = (rawValue) => {
-    const value = Math.trunc(Number(rawValue));
-    if (!Number.isFinite(value) || value < min) return min;
-    return Math.min(max, value);
-  };
+  // Quantity bounds and clamping are initialized above for updateTotal()
 
   const clampQuantity = () => {
     quantity.value = clampValue(quantity.value);
   };
 
-  quantity.addEventListener('change', clampQuantity);
+  quantity.addEventListener('change', () => {
+    clampQuantity();
+    updateTotal();
+  });
+
+  quantity.addEventListener('input', updateTotal);
+  itemSelect.addEventListener('change', updateTotal);
 
   fields.forEach((field) => {
     const eventName = field.tagName === 'SELECT' ? 'change' : 'input';
@@ -252,6 +310,7 @@ export function initOrderForm() {
 
     const current = Number(quantity.value) || min;
     quantity.value = clampValue(current + Number(button.dataset.step));
+    updateTotal();
     if (quantity.getAttribute('aria-invalid') === 'true') {
       clearFieldError(quantity);
       if (status.classList.contains('is-error')) {
@@ -321,6 +380,13 @@ export function initOrderForm() {
       isSubmitting = false;
     }, 1000);
 
+    const selectedProduct = bakeItems.find(
+      (item) => item.name === itemSelect.value
+    );
+    const totalLine = selectedProduct
+      ? `• Total: GH₵ ${selectedProduct.price * rawQuantity}`
+      : null;
+
     const message = [
       "Hello Marcus! I'd like to order from The Corner Loaf:",
       '',
@@ -328,6 +394,7 @@ export function initOrderForm() {
       `• Collection: ${today ? 'Today' : daySelect.value} at ${timeSelect.value}`,
       `• Item: ${selectedItem.textContent}`,
       `• Quantity: ${rawQuantity}`,
+      ...(totalLine ? [totalLine] : []),
       `• Name: ${customerName}`,
       '',
       `Pick-up: ${PICKUP_ADDRESS}.`,

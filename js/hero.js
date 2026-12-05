@@ -13,6 +13,7 @@ export function initHeroStatus() {
       el.textContent = text;
       el.dataset.open = isOpen;
     });
+    window.dispatchEvent(new CustomEvent('bakery:tick'));
   };
 
   let timerId = null;
