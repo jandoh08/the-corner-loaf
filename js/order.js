@@ -69,8 +69,6 @@ function getUpcomingDays(todayWeekday = getBakeryNow().weekday) {
 
 export function initOrderForm() {
   const form = document.getElementById('order-form');
-  if (!form) return;
-
   const itemSelect = document.getElementById('order-item-select');
   const daySelect = document.getElementById('order-day');
   const dayField = document.getElementById('order-day-field');
@@ -79,8 +77,24 @@ export function initOrderForm() {
   const nameInput = document.getElementById('order-name');
   const help = document.getElementById('order-form-help');
   const status = document.getElementById('order-status');
-  const todayRadio = form.querySelector('input[value="today-order"]');
-  const preorderRadio = form.querySelector('input[value="pre-order"]');
+  const todayRadio = form?.querySelector('input[value="today-order"]');
+  const preorderRadio = form?.querySelector('input[value="pre-order"]');
+
+  if (
+    !form ||
+    !itemSelect ||
+    !daySelect ||
+    !dayField ||
+    !timeSelect ||
+    !quantity ||
+    !nameInput ||
+    !help ||
+    !status ||
+    !todayRadio ||
+    !preorderRadio
+  ) {
+    return;
+  }
 
   let todayAvailable = true;
   let availableToday = [];
@@ -162,25 +176,69 @@ export function initOrderForm() {
 
   setDefaults();
 
-  todayRadio.addEventListener('change', () => updateType());
-  preorderRadio.addEventListener('change', () => updateType());
-  daySelect.addEventListener('change', () => updateChoices());
+  const fields = [nameInput, daySelect, timeSelect, itemSelect, quantity];
+
+  const clearFieldError = (field) => {
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+  };
+
+  const clearStatus = () => {
+    status.classList.remove('is-error');
+    status.textContent = '';
+  };
+
+  const clearAllErrors = () => {
+    fields.forEach(clearFieldError);
+    if (status.classList.contains('is-error')) {
+      clearStatus();
+    }
+  };
+
+  todayRadio.addEventListener('change', () => {
+    clearAllErrors();
+    clearStatus();
+    updateType();
+  });
+  preorderRadio.addEventListener('change', () => {
+    clearAllErrors();
+    clearStatus();
+    updateType();
+  });
+  daySelect.addEventListener('change', () => {
+    clearFieldError(daySelect);
+    clearFieldError(itemSelect);
+    clearFieldError(timeSelect);
+    clearStatus();
+    updateChoices();
+  });
 
   // Fall back to default bounds if min/max attributes are omitted in markup
   const min = Number(quantity.min) || 1;
   const max = Number(quantity.max) || 10;
 
-  const clampQuantity = () => {
-    const value = Math.trunc(Number(quantity.value));
+  const clampValue = (rawValue) => {
+    const value = Math.trunc(Number(rawValue));
+    if (!Number.isFinite(value) || value < min) return min;
+    return Math.min(max, value);
+  };
 
-    if (!Number.isFinite(value) || value < min) {
-      quantity.value = min;
-    } else {
-      quantity.value = Math.min(max, value);
-    }
+  const clampQuantity = () => {
+    quantity.value = clampValue(quantity.value);
   };
 
   quantity.addEventListener('change', clampQuantity);
+
+  fields.forEach((field) => {
+    const eventName = field.tagName === 'SELECT' ? 'change' : 'input';
+    field.addEventListener(eventName, () => {
+      if (field.getAttribute('aria-invalid') !== 'true') return;
+      clearFieldError(field);
+      if (status.classList.contains('is-error')) {
+        clearStatus();
+      }
+    });
+  });
 
   quantity.addEventListener('keydown', (event) => {
     if (['-', '+', '.', ',', 'e', 'E'].includes(event.key)) {
@@ -192,24 +250,46 @@ export function initOrderForm() {
     const button = event.target.closest('[data-step]');
     if (!button) return;
 
-    const next = (Number(quantity.value) || min) + Number(button.dataset.step);
-    quantity.value = Math.min(max, Math.max(min, next));
+    const current = Number(quantity.value) || min;
+    quantity.value = clampValue(current + Number(button.dataset.step));
+    if (quantity.getAttribute('aria-invalid') === 'true') {
+      clearFieldError(quantity);
+      if (status.classList.contains('is-error')) {
+        clearStatus();
+      }
+    }
   });
 
   const showOrderError = (field, message) => {
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', 'order-status');
     status.classList.add('is-error');
     status.textContent = message;
     field.focus();
   };
 
+  let isSubmitting = false;
+
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
 
-    if (Number(quantity.value) > max) {
-      showOrderError(
-        quantity,
-        `The most you can order here is ${max} per order. For more, send us a message.`
-      );
+    clearAllErrors();
+
+    const customerName = nameInput.value.trim();
+    if (!customerName) {
+      showOrderError(nameInput, 'Please enter your name.');
+      return;
+    }
+
+    const today = isTodayOrder();
+    if (!today && !daySelect.value) {
+      showOrderError(daySelect, 'Please select a collection day.');
+      return;
+    }
+
+    if (!timeSelect.value) {
+      showOrderError(timeSelect, 'Please select a pick-up time.');
       return;
     }
 
@@ -219,20 +299,36 @@ export function initOrderForm() {
       return;
     }
 
-    if (!timeSelect.value) {
-      showOrderError(timeSelect, 'Please select a pick-up time.');
+    const rawQuantity = Number(quantity.value);
+    if (!Number.isInteger(rawQuantity) || rawQuantity < min) {
+      showOrderError(
+        quantity,
+        `Please enter a whole quantity of at least ${min}.`
+      );
       return;
     }
 
-    const today = isTodayOrder();
+    if (rawQuantity > max) {
+      showOrderError(
+        quantity,
+        `The most you can order here is ${max} per order. For more, send us a message.`
+      );
+      return;
+    }
+
+    isSubmitting = true;
+    setTimeout(() => {
+      isSubmitting = false;
+    }, 1000);
+
     const message = [
       "Hello Marcus! I'd like to order from The Corner Loaf:",
       '',
       `• Type: ${today ? "Today's order" : 'Pre-order'}`,
       `• Collection: ${today ? 'Today' : daySelect.value} at ${timeSelect.value}`,
       `• Item: ${selectedItem.textContent}`,
-      `• Quantity: ${quantity.value}`,
-      `• Name: ${nameInput.value.trim()}`,
+      `• Quantity: ${rawQuantity}`,
+      `• Name: ${customerName}`,
       '',
       `Pick-up: ${PICKUP_ADDRESS}.`,
     ].join('\n');
@@ -243,6 +339,8 @@ export function initOrderForm() {
 
     const fallback = createWhatsAppLink(url);
 
+    form.reset();
+    setDefaults();
     status.classList.remove('is-error');
     status.replaceChildren(
       'Your order is ready in WhatsApp. Press send there to place it. Did WhatsApp not open? ',

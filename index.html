@@ -235,7 +235,7 @@
             </div>
           </noscript>
 
-          <form id="order-form" class="order-form">
+          <form id="order-form" class="order-form" novalidate>
             <fieldset class="order-type">
               <legend class="sr-only">Order type</legend>
               <label class="order-type-option">
@@ -260,6 +260,17 @@
             <p class="order-required-note">All fields are required.</p>
 
             <div class="order-fields">
+              <div class="order-field order-field--name">
+                <label for="order-name">Name</label>
+                <input
+                  type="text"
+                  id="order-name"
+                  class="form-field"
+                  autocomplete="name"
+                  required
+                />
+              </div>
+
               <div
                 class="order-field order-field--day"
                 id="order-day-field"
@@ -316,17 +327,6 @@
                     +
                   </button>
                 </div>
-              </div>
-
-              <div class="order-field order-field--name">
-                <label for="order-name">Name</label>
-                <input
-                  type="text"
-                  id="order-name"
-                  class="form-field"
-                  autocomplete="name"
-                  required
-                />
               </div>
             </div>
 
