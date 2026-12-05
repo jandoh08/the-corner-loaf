@@ -22,8 +22,26 @@ export function initContactForm() {
     contactStatus.classList.toggle('is-error', isError);
   };
 
+  const clearFieldError = (field) => {
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+  };
+
+  [nameEl, messageEl].forEach((field) => {
+    field.addEventListener('input', () => {
+      if (field.getAttribute('aria-invalid') !== 'true') return;
+      clearFieldError(field);
+      if (contactStatus.classList.contains('is-error')) {
+        showStatus('', false);
+      }
+    });
+  });
+
+  let isSubmitting = false;
+
   contactForm.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
 
     const fail = (field, message) => {
       field.setAttribute('aria-invalid', 'true');
@@ -32,10 +50,7 @@ export function initContactForm() {
       field.focus();
     };
 
-    [nameEl, messageEl].forEach((field) => {
-      field.removeAttribute('aria-invalid');
-      field.removeAttribute('aria-describedby');
-    });
+    [nameEl, messageEl].forEach(clearFieldError);
 
     const name = nameEl.value.trim();
     const message = messageEl.value.trim();
@@ -50,11 +65,17 @@ export function initContactForm() {
       return;
     }
 
+    isSubmitting = true;
+    setTimeout(() => {
+      isSubmitting = false;
+    }, 1000);
+
     const url = buildContactWhatsAppUrl(name, message);
     window.open(url, '_blank', 'noopener,noreferrer');
 
     const fallback = createWhatsAppLink(url);
 
+    contactForm.reset();
     contactStatus.classList.remove('is-error');
     contactStatus.replaceChildren(
       `WhatsApp should open with your message pre-filled. Press send there to reach us. If nothing opens, `,
