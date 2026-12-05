@@ -4,38 +4,56 @@ import {
   bakeryTimeZone,
   openingHours,
   bakeItems,
+  WHATSAPP_NUMBER,
 } from './data.js';
+
+const bakeryTimeFormatter = new Intl.DateTimeFormat('en', {
+  weekday: 'long',
+  hour: 'numeric',
+  minute: 'numeric',
+  hourCycle: 'h23',
+  timeZone: bakeryTimeZone,
+});
+
+function to12HourParts(decimalHour) {
+  const totalMinutes = Math.round(decimalHour * 60);
+  const hour24 = Math.floor(totalMinutes / 60) % 24;
+  const minutes = String(totalMinutes % 60).padStart(2, '0');
+  const hour12 = hour24 % 12 || 12;
+  const period = hour24 >= 12 ? 'pm' : 'am';
+
+  return { hour12, minutes, period };
+}
 
 export function formatPrice(product) {
   const base = `GH₵ ${product.price}`;
   return product.priceUnit ? `${base} / ${product.priceUnit}` : base;
 }
 
-export function formatHour(hour) {
-  return `${hour % 12 || 12}${hour < 12 ? 'am' : 'pm'}`;
+export function formatHour(decimalHour) {
+  const { hour12, period } = to12HourParts(decimalHour);
+  return `${hour12}${period}`;
+}
+
+export function formatSlotTime(decimalHour) {
+  const { hour12, minutes, period } = to12HourParts(decimalHour);
+  return `${hour12}:${minutes}${period}`;
 }
 
 export function getBakeryNow(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en', {
-    weekday: 'long',
-    hour: 'numeric',
-    minute: 'numeric',
-    hourCycle: 'h23',
-    timeZone: bakeryTimeZone,
-  }).formatToParts(date);
+  const parts = bakeryTimeFormatter.formatToParts(date);
   const get = (type) => parts.find((part) => part.type === type)?.value ?? '';
   const rawHour = get('hour');
   const rawMinute = get('minute');
   const hour = Number(rawHour);
   const minute = Number(rawMinute);
 
-  if (
-    rawHour === '' ||
-    rawMinute === '' ||
-    !Number.isFinite(hour) ||
-    !Number.isFinite(minute)
-  ) {
-    throw new Error(`Failed to parse bakery time parts for ${bakeryTimeZone}`);
+  if (rawHour === '' || !Number.isFinite(hour)) {
+    throw new Error(`Failed to parse bakery hour part for ${bakeryTimeZone}`);
+  }
+
+  if (rawMinute === '' || !Number.isFinite(minute)) {
+    throw new Error(`Failed to parse bakery minute part for ${bakeryTimeZone}`);
   }
 
   return {
@@ -76,6 +94,10 @@ export function isBakeryOpen(date = new Date()) {
   return getOpenState(date).kind === 'open';
 }
 
+function formatNextOpenWhen(state, prefix = '') {
+  return state.offset === 1 ? 'tomorrow' : `${prefix}${state.day}`;
+}
+
 export function getOpenStatus(date = new Date()) {
   const state = getOpenState(date);
 
@@ -84,10 +106,8 @@ export function getOpenStatus(date = new Date()) {
       return `Open now · Closes ${formatHour(state.closes)}`;
     case 'opens-today':
       return `Closed · Opens today at ${formatHour(state.opens)}`;
-    case 'opens-later': {
-      const when = state.offset === 1 ? 'tomorrow' : state.day;
-      return `Closed · Opens ${when} at ${formatHour(state.opens)}`;
-    }
+    case 'opens-later':
+      return `Closed · Opens ${formatNextOpenWhen(state)} at ${formatHour(state.opens)}`;
     default:
       return 'Closed';
   }
@@ -101,25 +121,25 @@ export function getOpenStatusSentence(date = new Date()) {
       return `The bakery is open now and closes at ${formatHour(state.closes)}.`;
     case 'opens-today':
       return `The bakery is closed right now and opens today at ${formatHour(state.opens)}.`;
-    case 'opens-later': {
-      const when = state.offset === 1 ? 'tomorrow' : `on ${state.day}`;
-      return `The bakery is closed right now and opens ${when} at ${formatHour(state.opens)}.`;
-    }
+    case 'opens-later':
+      return `The bakery is closed right now and opens ${formatNextOpenWhen(state, 'on ')} at ${formatHour(state.opens)}.`;
     default:
       return 'The bakery is closed.';
   }
 }
 
-export function getAvailableToday() {
-  const { weekday } = getBakeryNow();
-  return bakeItems.filter((product) => product.days.includes(weekday));
+export function getItemsForDay(day) {
+  return bakeItems.filter((product) => product.days.includes(day));
 }
 
-function canOrderForToday() {
-  const { weekday, time } = getBakeryNow();
-  const hours = openingHours[weekday];
+export function getAvailableToday(now = getBakeryNow()) {
+  return getItemsForDay(now.weekday);
+}
 
-  return Boolean(hours) && time < hours.close;
+export function isBeforeClosingToday(now = getBakeryNow()) {
+  const hours = openingHours[now.weekday];
+
+  return Boolean(hours) && now.time < hours.close;
 }
 
 export function formatDayList(days) {
@@ -127,15 +147,26 @@ export function formatDayList(days) {
   return `${days.slice(0, -1).join(', ')} & ${days.at(-1)}`;
 }
 
-export function getDefaultDay() {
-  const { weekday } = getBakeryNow();
-
-  if (canOrderForToday()) {
-    return { day: weekday, isToday: true };
+export function getDefaultDay(now = getBakeryNow()) {
+  if (isBeforeClosingToday(now)) {
+    return { day: now.weekday, isToday: true };
   }
 
-  const next = findNextOpenDay(weekday);
+  const next = findNextOpenDay(now.weekday);
   return { day: next ? next.day : bakeDays[0], isToday: false };
+}
+
+export function buildWhatsAppUrl(text) {
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+}
+
+export function createWhatsAppLink(url) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = 'Open WhatsApp';
+  return link;
 }
 
 export function getNextBakeDay(day) {

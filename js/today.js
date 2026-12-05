@@ -4,6 +4,7 @@ import {
   formatPrice,
   getBakeryNow,
   getDefaultDay,
+  getItemsForDay,
   getNextBakeDay,
   getOpenStatusSentence,
 } from './helpers.js';
@@ -121,9 +122,7 @@ function createDayPill(day, { isToday, isSelected }) {
 }
 
 function getDayItems(day) {
-  return day === 'All Bakes'
-    ? bakeItems
-    : bakeItems.filter((product) => product.days.includes(day));
+  return day === 'All Bakes' ? bakeItems : getItemsForDay(day);
 }
 
 function renderDay(day, today, items, elements) {

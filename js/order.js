@@ -1,5 +1,11 @@
-import { bakeItems, openingHours, weekdays, WHATSAPP_NUMBER } from './data.js';
-import { getBakeryNow } from './helpers.js';
+import { openingHours, weekdays } from './data.js';
+import {
+  buildWhatsAppUrl,
+  createWhatsAppLink,
+  formatSlotTime,
+  getBakeryNow,
+  getItemsForDay,
+} from './helpers.js';
 
 const PICKUP_ADDRESS = '17 Boundary Road, East Legon';
 const SLOT_LENGTH = 0.5;
@@ -22,16 +28,6 @@ function toOption(product) {
   };
 }
 
-function formatSlotTime(hours) {
-  const totalMinutes = Math.round(hours * 60);
-  const hour24 = Math.floor(totalMinutes / 60) % 24;
-  const minutes = String(totalMinutes % 60).padStart(2, '0');
-  const hour12 = hour24 % 12 || 12;
-  const period = hour24 >= 12 ? 'pm' : 'am';
-
-  return `${hour12}:${minutes}${period}`;
-}
-
 function getTimeSlots(day, after = 0) {
   const hours = openingHours[day];
   if (!hours) return [];
@@ -44,15 +40,16 @@ function getTimeSlots(day, after = 0) {
     time += SLOT_LENGTH
   ) {
     if (time > after) {
-      slots.push({ value: formatSlotTime(time), label: formatSlotTime(time) });
+      const formatted = formatSlotTime(time);
+      slots.push({ value: formatted, label: formatted });
     }
   }
 
   return slots;
 }
 
-function getUpcomingDays() {
-  const todayIndex = weekdays.indexOf(getBakeryNow().weekday);
+function getUpcomingDays(todayWeekday = getBakeryNow().weekday) {
+  const todayIndex = weekdays.indexOf(todayWeekday);
   const days = [];
 
   for (let offset = 1; offset <= 6; offset += 1) {
@@ -105,9 +102,7 @@ export function initOrderForm(availableToday) {
     if (isTodayOrder()) {
       products = availableToday;
     } else if (daySelect.value) {
-      products = bakeItems.filter((product) =>
-        product.days.includes(daySelect.value)
-      );
+      products = getItemsForDay(daySelect.value);
     } else {
       placeholder = 'Choose a collection day';
     }
@@ -115,13 +110,12 @@ export function initOrderForm(availableToday) {
     refill(itemSelect, placeholder, products.map(toOption));
   };
 
-  const updateTimes = () => {
+  const updateTimes = (now = getBakeryNow()) => {
     let slots = [];
     let placeholder = 'Select a time';
 
     if (isTodayOrder()) {
-      const { weekday, time } = getBakeryNow();
-      slots = getTimeSlots(weekday, time);
+      slots = getTimeSlots(now.weekday, now.time);
     } else if (daySelect.value) {
       slots = getTimeSlots(daySelect.value);
     } else {
@@ -131,12 +125,12 @@ export function initOrderForm(availableToday) {
     refill(timeSelect, placeholder, slots);
   };
 
-  const updateChoices = () => {
+  const updateChoices = (now) => {
     updateItems();
-    updateTimes();
+    updateTimes(now);
   };
 
-  const updateType = () => {
+  const updateType = (now) => {
     const today = isTodayOrder();
 
     dayField.hidden = today;
@@ -150,24 +144,24 @@ export function initOrderForm(availableToday) {
         : "Today's pick-up times are closed. Pick the day you will collect, then choose from what is baked that day.";
     }
 
-    updateChoices();
+    updateChoices(now);
   };
 
   const setDefaults = () => {
-    const { weekday, time } = getBakeryNow();
+    const now = getBakeryNow();
 
-    todayAvailable = getTimeSlots(weekday, time).length > 0;
+    todayAvailable = getTimeSlots(now.weekday, now.time).length > 0;
     todayRadio.disabled = !todayAvailable;
     (todayAvailable ? todayRadio : preorderRadio).checked = true;
-    populateSelect(daySelect, 'Select a day', getUpcomingDays());
-    updateType();
+    populateSelect(daySelect, 'Select a day', getUpcomingDays(now.weekday));
+    updateType(now);
   };
 
   setDefaults();
 
-  todayRadio.addEventListener('change', updateType);
-  preorderRadio.addEventListener('change', updateType);
-  daySelect.addEventListener('change', updateChoices);
+  todayRadio.addEventListener('change', () => updateType());
+  preorderRadio.addEventListener('change', () => updateType());
+  daySelect.addEventListener('change', () => updateChoices());
 
   // Fall back to default bounds if min/max attributes are omitted in markup
   const min = Number(quantity.min) || 1;
@@ -240,15 +234,11 @@ export function initOrderForm(availableToday) {
       `Pick-up: ${PICKUP_ADDRESS}.`,
     ].join('\n');
 
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+    const url = buildWhatsAppUrl(message);
 
-    window.open(url, '_blank', 'noopener');
+    window.open(url, '_blank', 'noopener,noreferrer');
 
-    const fallback = document.createElement('a');
-    fallback.href = url;
-    fallback.target = '_blank';
-    fallback.rel = 'noopener';
-    fallback.textContent = 'Open WhatsApp';
+    const fallback = createWhatsAppLink(url);
 
     status.classList.remove('is-error');
     status.replaceChildren(

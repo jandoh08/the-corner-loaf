@@ -1,14 +1,9 @@
-import {
-  bakeDays,
-  openingHours,
-  PHONE_DISPLAY,
-  WHATSAPP_NUMBER,
-} from './data.js';
-import { formatHour } from './helpers.js';
+import { bakeDays, openingHours, PHONE_DISPLAY } from './data.js';
+import { buildWhatsAppUrl, createWhatsAppLink, formatHour } from './helpers.js';
 
-function buildWhatsAppUrl(name, message) {
+function buildContactWhatsAppUrl(name, message) {
   const text = [`Hi, it's ${name}.`, '', message].join('\n');
-  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+  return buildWhatsAppUrl(text);
 }
 
 export function initContactForm() {
@@ -51,14 +46,10 @@ export function initContactForm() {
       return;
     }
 
-    const url = buildWhatsAppUrl(name, message);
+    const url = buildContactWhatsAppUrl(name, message);
     window.open(url, '_blank', 'noopener,noreferrer');
 
-    const fallback = document.createElement('a');
-    fallback.href = url;
-    fallback.target = '_blank';
-    fallback.rel = 'noopener noreferrer';
-    fallback.textContent = 'Open WhatsApp';
+    const fallback = createWhatsAppLink(url);
 
     contactStatus.classList.remove('is-error');
     contactStatus.replaceChildren(
