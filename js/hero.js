@@ -16,36 +16,32 @@ export function initHeroStatus() {
   };
 
   let timerId = null;
+  let isActive = false;
 
   const start = () => {
-    if (timerId !== null) return;
+    if (isActive) return;
+    isActive = true;
     updateStatus();
     timerId = setInterval(updateStatus, REFRESH_MS);
   };
 
   const stop = () => {
-    if (timerId === null) return;
+    if (!isActive) return;
+    isActive = false;
     clearInterval(timerId);
     timerId = null;
   };
 
-  const onVisibilityChange = () => {
+  document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       stop();
     } else {
       start();
     }
-  };
-
-  document.addEventListener('visibilitychange', onVisibilityChange);
-  window.addEventListener('pagehide', () => {
-    stop();
-    document.removeEventListener('visibilitychange', onVisibilityChange);
   });
+  window.addEventListener('pagehide', stop);
   window.addEventListener('pageshow', (event) => {
-    if (!event.persisted) return;
-    document.addEventListener('visibilitychange', onVisibilityChange);
-    if (!document.hidden) start();
+    if (event.persisted && !document.hidden) start();
   });
 
   start();

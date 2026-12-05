@@ -9,6 +9,8 @@ import {
   getOpenStatusSentence,
 } from './helpers.js';
 
+const ALL_BAKES = 'All Bakes';
+
 function createAccessiblePrice(product, className = 'product-price') {
   const container = document.createElement('span');
   container.className = className;
@@ -65,7 +67,7 @@ function createProductCard(product, day) {
     tag.textContent = 'Baked every day (Monday to Saturday)';
   } else if (product.days.length === 1) {
     tag.textContent = `${product.days[0]}s only`;
-  } else if (day === 'All Bakes') {
+  } else if (day === ALL_BAKES) {
     tag.textContent = `Baked: ${formatDayList(product.days)}`;
   } else {
     const otherDays = product.days.filter((bakeDay) => bakeDay !== day);
@@ -100,7 +102,7 @@ function createDayPill(day, { isToday, isSelected }) {
   const full = document.createElement('span');
   full.className = 'sr-only';
   full.textContent =
-    day === 'All Bakes'
+    day === ALL_BAKES
       ? 'All bakes for the week'
       : isToday
         ? `${day} (today)`
@@ -122,11 +124,11 @@ function createDayPill(day, { isToday, isSelected }) {
 }
 
 function getDayItems(day) {
-  return day === 'All Bakes' ? bakeItems : getItemsForDay(day);
+  return day === ALL_BAKES ? bakeItems : getItemsForDay(day);
 }
 
 function renderDay(day, today, items, elements) {
-  const isAll = day === 'All Bakes';
+  const isAll = day === ALL_BAKES;
 
   if (elements.label) {
     elements.label.replaceChildren();
@@ -176,7 +178,7 @@ function describeDay(day, today, itemCount) {
   if (itemCount === 0) return `${day}: nothing scheduled`;
 
   const countStr = `${itemCount} ${itemCount === 1 ? 'bake' : 'bakes'}`;
-  const label = day === 'All Bakes' ? 'All bakes' : day;
+  const label = day === ALL_BAKES ? 'All bakes' : day;
 
   return `${label}${day === today ? ' (today)' : ''}: ${countStr}`;
 }
@@ -192,7 +194,6 @@ export function initBakes() {
     products: document.getElementById('today-products'),
     label: document.getElementById('day-label'),
     status: document.getElementById('day-status'),
-    note: document.getElementById('bakes-note'),
     noteMessage: document.getElementById('bakes-note-message'),
     statusSpoken: document.getElementById('bakes-note-spoken'),
   };
@@ -200,8 +201,9 @@ export function initBakes() {
 
   document.getElementById('today-loading')?.remove();
 
-  const { weekday: today } = getBakeryNow();
-  const { day: startDay, isToday } = getDefaultDay();
+  const now = getBakeryNow();
+  const { weekday: today } = now;
+  const { day: startDay, isToday } = getDefaultDay(now);
 
   if (!isToday && elements.noteMessage) {
     elements.noteMessage.textContent = `Showing ${startDay}'s bakes`;
@@ -213,7 +215,7 @@ export function initBakes() {
     elements.statusSpoken.textContent = spoken.join(' ');
   }
 
-  const selectableDays = [...bakeDays, 'All Bakes'];
+  const selectableDays = [...bakeDays, ALL_BAKES];
 
   elements.pills.replaceChildren(
     ...selectableDays.map((day) =>
@@ -236,7 +238,10 @@ export function initBakes() {
   showDay(startDay);
 
   elements.pills.addEventListener('change', (event) => {
-    const selectedDay = event.target.value;
+    const input = event.target.closest('input[name="bake-day"]');
+    if (!input) return;
+
+    const selectedDay = input.value;
     const itemCount = showDay(selectedDay);
 
     elements.status.textContent = describeDay(selectedDay, today, itemCount);

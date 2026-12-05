@@ -1,6 +1,10 @@
 import { bakeDays, openingHours, PHONE_DISPLAY } from './data.js';
 import { buildWhatsAppUrl, createWhatsAppLink, formatHour } from './helpers.js';
 
+// Monday to Saturday, then Sunday last, so days with identical hours sit
+// next to each other and can be grouped into one row ("Monday to Friday").
+const hoursDisplayOrder = [...bakeDays, 'Sunday'];
+
 function buildContactWhatsAppUrl(name, message) {
   const text = [`Hi, it's ${name}.`, '', message].join('\n');
   return buildWhatsAppUrl(text);
@@ -59,10 +63,6 @@ export function initContactForm() {
     );
   });
 }
-
-// Monday to Saturday, then Sunday last, so days with identical hours sit
-// next to each other and can be grouped into one row ("Monday to Friday").
-const hoursDisplayOrder = [...bakeDays, 'Sunday'];
 
 function describeHours(hours) {
   return hours

@@ -3,6 +3,7 @@ import {
   buildWhatsAppUrl,
   createWhatsAppLink,
   formatSlotTime,
+  getAvailableToday,
   getBakeryNow,
   getItemsForDay,
 } from './helpers.js';
@@ -66,7 +67,7 @@ function getUpcomingDays(todayWeekday = getBakeryNow().weekday) {
   return days;
 }
 
-export function initOrderForm(availableToday) {
+export function initOrderForm() {
   const form = document.getElementById('order-form');
   if (!form) return;
 
@@ -82,6 +83,7 @@ export function initOrderForm(availableToday) {
   const preorderRadio = form.querySelector('input[value="pre-order"]');
 
   let todayAvailable = true;
+  let availableToday = [];
   const isTodayOrder = () => todayRadio.checked;
 
   const refill = (select, placeholder, options) => {
@@ -150,6 +152,7 @@ export function initOrderForm(availableToday) {
   const setDefaults = () => {
     const now = getBakeryNow();
 
+    availableToday = getAvailableToday(now);
     todayAvailable = getTimeSlots(now.weekday, now.time).length > 0;
     todayRadio.disabled = !todayAvailable;
     (todayAvailable ? todayRadio : preorderRadio).checked = true;
