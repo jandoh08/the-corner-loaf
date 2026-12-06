@@ -255,6 +255,71 @@ export function initOrderForm() {
     }
   };
 
+  window.addEventListener('bakery:select-item', (event) => {
+    const { item, day } = event.detail ?? {};
+    if (!item) return;
+
+    const now = getBakeryNow();
+    availableToday = getAvailableToday(now);
+    todayAvailable =
+      isBeforeClosingToday(now) &&
+      getTimeSlots(now.weekday, now.time).length > 0;
+    todayRadio.disabled = !todayAvailable;
+
+    clearAllErrors();
+    clearStatus();
+
+    if (day === now.weekday && todayAvailable) {
+      todayRadio.checked = true;
+      updateType(now);
+    } else {
+      preorderRadio.checked = true;
+      populateSelect(daySelect, 'Select a day', getUpcomingDays(now.weekday));
+      updateType(now);
+
+      const upcomingOptions = Array.from(daySelect.options)
+        .map((option) => option.value)
+        .filter(Boolean);
+      const targetDay =
+        day &&
+        day !== 'All Bakes' &&
+        upcomingOptions.includes(day) &&
+        getItemsForDay(day).some((product) => product.name === item)
+          ? day
+          : upcomingOptions.find((candidate) =>
+              getItemsForDay(candidate).some((product) => product.name === item)
+            );
+
+      if (targetDay) {
+        daySelect.value = targetDay;
+        updateChoices(now);
+      }
+    }
+
+    if (
+      Array.from(itemSelect.options).some((option) => option.value === item)
+    ) {
+      itemSelect.value = item;
+      updateTotal();
+    }
+
+    const orderSection = document.getElementById('order-section') ?? form;
+    const reduceMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
+    orderSection.scrollIntoView({
+      behavior: reduceMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+
+    const nextField = !nameInput.value.trim()
+      ? nameInput
+      : !timeSelect.value
+        ? timeSelect
+        : quantity;
+    nextField.focus({ preventScroll: true });
+  });
+
   todayRadio.addEventListener('change', () => {
     clearAllErrors();
     clearStatus();

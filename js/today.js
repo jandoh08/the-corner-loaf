@@ -7,6 +7,7 @@ import {
   getItemsForDay,
   getNextBakeDay,
   getOpenStatusSentence,
+  isBeforeClosingToday,
 } from './helpers.js';
 
 const ALL_BAKES = 'All Bakes';
@@ -28,7 +29,7 @@ function createAccessiblePrice(product, className = 'product-price') {
   return container;
 }
 
-function createProductCard(product, day) {
+function createProductCard(product, day, { isToday, canOrderToday }) {
   const item = document.createElement('li');
   item.className = 'product-item';
 
@@ -61,20 +62,36 @@ function createProductCard(product, day) {
   description.className = 'product-description';
   description.textContent = product.description;
 
-  const tag = document.createElement('span');
-  tag.className = 'product-tag';
-  if (product.days.length === bakeDays.length) {
-    tag.textContent = 'Baked every day (Monday to Saturday)';
-  } else if (product.days.length === 1) {
-    tag.textContent = `${product.days[0]}s only`;
-  } else if (day === ALL_BAKES) {
-    tag.textContent = `Baked: ${formatDayList(product.days)}`;
-  } else {
-    const otherDays = product.days.filter((bakeDay) => bakeDay !== day);
-    tag.textContent = `Also baked: ${formatDayList(otherDays)}`;
+  const footer = document.createElement('div');
+  footer.className = 'product-footer';
+
+  if (day === ALL_BAKES) {
+    const tag = document.createElement('span');
+    tag.className = 'product-tag';
+    if (product.days.length === bakeDays.length) {
+      tag.textContent = 'Mon–Sat';
+    } else if (product.days.length === 1) {
+      tag.textContent = `${product.days[0]}s only`;
+    } else {
+      tag.textContent = `Baked: ${formatDayList(product.days)}`;
+    }
+    footer.append(tag);
   }
 
-  details.append(header, description, tag);
+  const orderBtn = document.createElement('button');
+  orderBtn.type = 'button';
+  orderBtn.className = 'product-order-btn';
+  orderBtn.dataset.orderItem = product.name;
+  orderBtn.dataset.orderDay = day;
+
+  const actionLabel = isToday && canOrderToday ? 'Order' : 'Pre-order';
+  const srItem = document.createElement('span');
+  srItem.className = 'sr-only';
+  srItem.textContent = ` ${product.name}`;
+  orderBtn.append(actionLabel, srItem);
+
+  footer.append(orderBtn);
+  details.append(header, description, footer);
   card.append(image, details);
   item.appendChild(card);
   return item;
@@ -127,7 +144,7 @@ function getDayItems(day) {
   return day === ALL_BAKES ? bakeItems : getItemsForDay(day);
 }
 
-function renderDay(day, today, items, elements) {
+function renderDay(day, today, items, elements, canOrderToday) {
   const isAll = day === ALL_BAKES;
 
   if (elements.label) {
@@ -170,7 +187,12 @@ function renderDay(day, today, items, elements) {
   }
 
   elements.products.replaceChildren(
-    ...items.map((product) => createProductCard(product, day))
+    ...items.map((product) =>
+      createProductCard(product, day, {
+        isToday: day === today,
+        canOrderToday,
+      })
+    )
   );
 }
 
@@ -203,6 +225,7 @@ export function initBakes() {
 
   const now = getBakeryNow();
   const { weekday: today } = now;
+  const canOrderToday = isBeforeClosingToday(now);
   const { day: startDay, isToday } = getDefaultDay(now);
 
   if (!isToday && elements.noteMessage) {
@@ -229,13 +252,27 @@ export function initBakes() {
   const showDay = (day) => {
     const items = getDayItems(day);
 
-    renderDay(day, today, items, elements);
+    renderDay(day, today, items, elements, canOrderToday);
     updateTodayMarker(elements.pills, day, today);
 
     return items.length;
   };
 
   showDay(startDay);
+
+  elements.products.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-order-item]');
+    if (!button) return;
+
+    window.dispatchEvent(
+      new CustomEvent('bakery:select-item', {
+        detail: {
+          item: button.dataset.orderItem,
+          day: button.dataset.orderDay,
+        },
+      })
+    );
+  });
 
   elements.pills.addEventListener('change', (event) => {
     const input = event.target.closest('input[name="bake-day"]');
