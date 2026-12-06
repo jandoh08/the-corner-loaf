@@ -41,24 +41,35 @@ export function formatSlotTime(decimalHour) {
 }
 
 export function getBakeryNow(date = new Date()) {
-  const parts = bakeryTimeFormatter.formatToParts(date);
-  const get = (type) => parts.find((part) => part.type === type)?.value ?? '';
-  const rawHour = get('hour');
-  const rawMinute = get('minute');
-  const hour = Number(rawHour);
-  const minute = Number(rawMinute);
+  try {
+    const parts = bakeryTimeFormatter.formatToParts(date);
+    const get = (type) => parts.find((part) => part.type === type)?.value ?? '';
+    const weekday = get('weekday');
+    const rawHour = get('hour');
+    const rawMinute = get('minute');
+    const hour = Number(rawHour);
+    const minute = Number(rawMinute);
 
-  if (rawHour === '' || !Number.isFinite(hour)) {
-    throw new Error(`Failed to parse bakery hour part for ${bakeryTimeZone}`);
+    if (
+      weekday &&
+      rawHour !== '' &&
+      Number.isFinite(hour) &&
+      rawMinute !== '' &&
+      Number.isFinite(minute)
+    ) {
+      return {
+        weekday,
+        time: hour + minute / 60,
+      };
+    }
+  } catch {
+    // Fall back to UTC+0 below if Intl.DateTimeFormat fails
   }
 
-  if (rawMinute === '' || !Number.isFinite(minute)) {
-    throw new Error(`Failed to parse bakery minute part for ${bakeryTimeZone}`);
-  }
-
+  // Africa/Accra is UTC+0 year-round with no DST
   return {
-    weekday: get('weekday'),
-    time: hour + minute / 60,
+    weekday: weekdays[date.getUTCDay()],
+    time: date.getUTCHours() + date.getUTCMinutes() / 60,
   };
 }
 

@@ -46,27 +46,40 @@
   outline-offset: 0;
 }
 
-/* + and - in a circle. The second content line gives it empty alt text, so
-   screen readers do not read "plus"; the first line is the fallback for
-   browsers that do not understand that syntax. */
+/* Caret in a circle; rotates 180deg when open (snaps without animation for reduced motion). */
 .faq-item summary::after {
-  content: '+';
-  content: '+' / '';
-  display: grid;
+  content: '';
   flex: none;
-  place-items: center;
   width: 1.75rem;
   height: 1.75rem;
   border-radius: 50%;
-  background: var(--accent-color);
-  color: var(--primary-color);
-  font-size: var(--text-lg);
-  line-height: 1;
+  background: var(--accent-color)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b4513' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E")
+    center / 1rem 1rem no-repeat;
+  transition: transform 0.2s ease;
 }
 
 .faq-item[open] summary::after {
-  content: '−';
-  content: '−' / '';
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faq-item summary::after {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .faq-item summary::after {
+    content: '▾';
+    content: '▾' / '';
+    display: grid;
+    place-items: center;
+    background: none;
+    border: 1px solid ButtonText;
+    font-size: var(--text-base);
+    line-height: 1;
+  }
 }
 
 .faq-body {
