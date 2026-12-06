@@ -308,30 +308,10 @@
           </noscript>
 
           <form id="order-form" class="order-form" novalidate>
-            <fieldset class="order-type">
-              <legend class="sr-only">Order type</legend>
-              <label class="order-type-option">
-                <input
-                  type="radio"
-                  name="order-type"
-                  value="today-order"
-                  checked
-                />
-                <span>Today's order</span>
-              </label>
-              <label class="order-type-option">
-                <input type="radio" name="order-type" value="pre-order" />
-                <span>Pre-order</span>
-              </label>
-            </fieldset>
-
-            <p id="order-form-help" class="order-help" aria-live="polite">
-              Today's order: showing only what is baked today.
-            </p>
-
             <p class="order-required-note">All fields are required.</p>
 
-            <div class="order-fields">
+            <fieldset class="order-section-group">
+              <legend>Your details</legend>
               <div class="order-field order-field--name">
                 <label for="order-name">Name</label>
                 <input
@@ -342,65 +322,91 @@
                   required
                 />
               </div>
+            </fieldset>
 
-              <div
-                class="order-field order-field--day"
-                id="order-day-field"
-                hidden
-              >
-                <label for="order-day">Collection day</label>
-                <select id="order-day" class="form-field">
-                  <option value="">Select a day</option>
-                </select>
-              </div>
+            <fieldset class="order-section-group">
+              <legend>Your order</legend>
 
-              <div class="order-field order-field--time">
-                <label for="order-time">Collection time</label>
-                <select id="order-time" class="form-field" required>
-                  <option value="">Select a time</option>
-                </select>
-              </div>
-
-              <div class="order-field order-field--item">
-                <label for="order-item-select">Item</label>
-                <select id="order-item-select" class="form-field" required>
-                  <option value="">Select an item</option>
-                </select>
-              </div>
-
-              <div class="order-field order-field--quantity">
-                <label for="order-quantity">Quantity (up to 10) </label>
-                <div class="stepper">
-                  <button
-                    type="button"
-                    class="stepper-btn"
-                    data-step="-1"
-                    aria-label="Decrease quantity"
-                  >
-                    &minus;
-                  </button>
+              <div class="order-type" role="group" aria-label="Order type">
+                <label class="order-type-option">
                   <input
-                    type="number"
-                    id="order-quantity"
-                    class="form-field"
-                    min="1"
-                    max="10"
-                    step="1"
-                    value="1"
-                    inputmode="numeric"
-                    required
+                    type="radio"
+                    name="order-type"
+                    value="today-order"
+                    checked
                   />
-                  <button
-                    type="button"
-                    class="stepper-btn"
-                    data-step="1"
-                    aria-label="Increase quantity"
-                  >
-                    +
-                  </button>
+                  <span>Today's order</span>
+                </label>
+                <label class="order-type-option">
+                  <input type="radio" name="order-type" value="pre-order" />
+                  <span>Pre-order</span>
+                </label>
+              </div>
+
+              <p id="order-form-help" class="order-help" aria-live="polite">
+                Today's order: showing only what is baked today.
+              </p>
+
+              <div class="order-fields">
+                <div
+                  class="order-field order-field--day"
+                  id="order-day-field"
+                  hidden
+                >
+                  <label for="order-day">Collection day</label>
+                  <select id="order-day" class="form-field">
+                    <option value="">Select a day</option>
+                  </select>
+                </div>
+
+                <div class="order-field order-field--item">
+                  <label for="order-item-select">Item</label>
+                  <select id="order-item-select" class="form-field" required>
+                    <option value="">Select an item</option>
+                  </select>
+                </div>
+
+                <div class="order-field order-field--time">
+                  <label for="order-time">Collection time</label>
+                  <select id="order-time" class="form-field" required>
+                    <option value="">Select a time</option>
+                  </select>
+                </div>
+
+                <div class="order-field order-field--quantity">
+                  <label for="order-quantity">Quantity (up to 10)</label>
+                  <div class="stepper">
+                    <button
+                      type="button"
+                      class="stepper-btn"
+                      data-step="-1"
+                      aria-label="Decrease quantity"
+                    >
+                      &minus;
+                    </button>
+                    <input
+                      type="number"
+                      id="order-quantity"
+                      class="form-field"
+                      min="1"
+                      max="10"
+                      step="1"
+                      value="1"
+                      inputmode="numeric"
+                      required
+                    />
+                    <button
+                      type="button"
+                      class="stepper-btn"
+                      data-step="1"
+                      aria-label="Increase quantity"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
+            </fieldset>
 
             <p
               id="order-total"
@@ -426,12 +432,10 @@
           <details class="faq-item" name="faq">
             <summary>How do I place an order?</summary>
             <div class="faq-body">
-              <p>
-                Choose Today's order or Pre-order, pick your collection time and
-                item, set the quantity and add your name. Then press "Send order
-                on WhatsApp". WhatsApp opens with your order already written,
-                and it is placed when you press send there.
-              </p>
+              Choose Today's order or Pre-order, add your name and pick your
+              collection time. Choose an item and quantity, then press "Send
+              order on WhatsApp". WhatsApp opens with your order already
+              written, and it is placed when you press send there.
             </div>
           </details>
 
@@ -490,12 +494,10 @@
             <summary>Is there a limit on how many I can order?</summary>
             <div class="faq-body">
               <p>
-                The order form takes one item at a time, up to 10 of that item
-                per order. For several different items, send one order for each.
-                For anything bigger, send us a
-                <a href="#contact-section">message</a> or write to us on
-                <a href="https://wa.me/233551000000">WhatsApp</a>, ideally two
-                to three days ahead, and we will tell you what we can do.
+                You can order up to 10 of an item per order. For anything
+                bigger, or to order several different items, send us a message
+                or write to us on WhatsApp, ideally two to three days ahead, and
+                we will tell you what we can do.
               </p>
             </div>
           </details>
