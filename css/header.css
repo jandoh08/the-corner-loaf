@@ -116,10 +116,15 @@ header {
   min-width: 44px;
 }
 
-.nav-links a:hover {
+.nav-links a:hover,
+.nav-links a[aria-current='location'] {
   color: var(--primary-color);
   text-decoration: underline;
   text-underline-offset: 0.4em;
+}
+
+.nav-links a[aria-current='location'] {
+  font-weight: 700;
 }
 
 .top-bar a:focus-visible,
