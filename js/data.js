@@ -20,6 +20,9 @@ export const bakeItems = [
     days: ['Tuesday', 'Friday'],
     image: `${baseUrl}images/sourdough-loaf.webp`,
     imageAlt: 'Sourdough loaf with a floured, scored crust',
+    ingredients: 'Unbleached wheat flour, water, sourdough starter, sea salt',
+    allergens: ['Wheat (gluten)'],
+    dietaryNote: 'Vegan & dairy-free',
   },
   {
     name: 'Whole Wheat Loaf',
@@ -28,6 +31,9 @@ export const bakeItems = [
     days: ['Monday', 'Wednesday', 'Friday'],
     image: `${baseUrl}images/whole-wheat-loaf.webp`,
     imageAlt: 'Hearty whole wheat bread loaf with a textured crust',
+    ingredients: 'Whole wheat flour, water, honey, yeast, sunflower oil, salt',
+    allergens: ['Wheat (gluten)'],
+    dietaryNote: 'Dairy-free',
   },
   {
     name: 'Chin Chin',
@@ -36,6 +42,9 @@ export const bakeItems = [
     days: bakeDays,
     image: `${baseUrl}images/chin-chin.webp`,
     imageAlt: 'Crunchy golden-brown chin chin snack pieces',
+    ingredients:
+      'Wheat flour, sugar, butter, milk, eggs, nutmeg, vegetable oil',
+    allergens: ['Wheat (gluten)', 'Dairy', 'Eggs'],
   },
   {
     name: 'Butter Croissants',
@@ -44,6 +53,10 @@ export const bakeItems = [
     days: ['Saturday'],
     image: `${baseUrl}images/butter-croissants.webp`,
     imageAlt: 'Flaky, golden-brown baked butter croissants',
+    ingredients:
+      'Wheat flour, cultured butter, milk, sugar, yeast, egg wash, salt',
+    allergens: ['Wheat (gluten)', 'Dairy (butter)', 'Eggs'],
+    dietaryNote: 'Vegetarian',
   },
   {
     name: 'Banana Bread',
@@ -54,6 +67,10 @@ export const bakeItems = [
     days: ['Thursday', 'Saturday'],
     image: `${baseUrl}images/banana-bread.webp`,
     imageAlt: 'Banana bread loaf sliced to show its soft crumb',
+    ingredients:
+      'Ripe bananas, wheat flour, eggs, butter, brown sugar, baking soda',
+    allergens: ['Wheat (gluten)', 'Eggs', 'Dairy'],
+    dietaryNote: 'Vegetarian',
   },
   {
     name: 'Meat Pies',
@@ -63,6 +80,10 @@ export const bakeItems = [
     days: ['Wednesday', 'Friday'],
     image: `${baseUrl}images/meat-pie.webp`,
     imageAlt: 'Meat pie with crimped flaky pastry edges',
+    ingredients:
+      'Wheat flour, butter, minced beef, potatoes, carrots, onions, spices',
+    allergens: ['Wheat (gluten)', 'Dairy'],
+    dietaryNote: 'Contains beef',
   },
 ];
 

@@ -206,6 +206,78 @@
         </div>
       </section>
 
+      <dialog
+        id="product-dialog"
+        class="product-dialog"
+        aria-labelledby="product-dialog-title"
+      >
+        <div class="product-dialog-header">
+          <h3 id="product-dialog-title" class="product-dialog-title"></h3>
+          <button
+            type="button"
+            id="product-dialog-close"
+            class="product-dialog-close"
+            aria-label="Close product details"
+          >
+            &times;
+          </button>
+        </div>
+
+        <div class="product-dialog-body">
+          <img
+            id="product-dialog-image"
+            class="product-dialog-image"
+            src=""
+            alt=""
+            width="300"
+            height="402"
+          />
+          <div class="product-dialog-info">
+            <p
+              id="product-dialog-description"
+              class="product-dialog-description"
+            ></p>
+
+            <dl class="product-dialog-meta">
+              <div class="product-dialog-meta-row">
+                <dt>Price</dt>
+                <dd id="product-dialog-price"></dd>
+              </div>
+              <div class="product-dialog-meta-row">
+                <dt>Baked on</dt>
+                <dd id="product-dialog-days"></dd>
+              </div>
+              <div class="product-dialog-meta-row">
+                <dt>Ingredients</dt>
+                <dd id="product-dialog-ingredients"></dd>
+              </div>
+              <div class="product-dialog-meta-row">
+                <dt>Allergens</dt>
+                <dd id="product-dialog-allergens"></dd>
+              </div>
+              <div
+                id="product-dialog-dietary-row"
+                class="product-dialog-meta-row"
+                hidden
+              >
+                <dt>Dietary</dt>
+                <dd id="product-dialog-dietary"></dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="product-dialog-actions">
+          <button
+            type="button"
+            id="product-dialog-order"
+            class="form-submit product-dialog-order"
+          >
+            Order
+          </button>
+        </div>
+      </dialog>
+
       <div class="order-faq-wrapper">
         <section
           id="order-section"
@@ -329,13 +401,6 @@
                 </div>
               </div>
             </div>
-
-            <p
-              id="order-total"
-              class="order-total"
-              aria-live="polite"
-              hidden
-            ></p>
 
             <p
               id="order-total"

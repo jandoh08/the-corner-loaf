@@ -79,7 +79,7 @@
   align-self: flex-start;
   max-width: 100%;
   white-space: normal;
-  word-break: break-word;
+  overflow-wrap: anywhere;
   text-align: center;
 }
 
@@ -144,7 +144,6 @@
   line-height: var(--leading-normal);
   text-decoration: underline;
   text-underline-offset: 2px;
-  word-break: break-word;
   overflow-wrap: anywhere;
   max-width: 100%;
   transition: color 0.15s ease;

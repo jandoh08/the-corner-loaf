@@ -52,7 +52,15 @@ function createProductCard(product, day, { isToday, canOrderToday }) {
 
   const name = document.createElement('h4');
   name.className = 'product-name';
-  name.textContent = product.name;
+
+  const detailsBtn = document.createElement('button');
+  detailsBtn.type = 'button';
+  detailsBtn.className = 'product-details-trigger';
+  detailsBtn.dataset.productDetails = product.name;
+  detailsBtn.dataset.productDay = day;
+  detailsBtn.setAttribute('aria-haspopup', 'dialog');
+  detailsBtn.textContent = product.name;
+  name.append(detailsBtn);
 
   const price = createAccessiblePrice(product, 'product-price');
 
@@ -260,18 +268,107 @@ export function initBakes() {
 
   showDay(startDay);
 
-  elements.products.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-order-item]');
-    if (!button) return;
+  const dialog = document.getElementById('product-dialog');
+  const dialogTitle = document.getElementById('product-dialog-title');
+  const dialogClose = document.getElementById('product-dialog-close');
+  const dialogImage = document.getElementById('product-dialog-image');
+  const dialogPrice = document.getElementById('product-dialog-price');
+  const dialogDescription = document.getElementById(
+    'product-dialog-description'
+  );
+  const dialogDays = document.getElementById('product-dialog-days');
+  const dialogIngredients = document.getElementById(
+    'product-dialog-ingredients'
+  );
+  const dialogAllergens = document.getElementById('product-dialog-allergens');
+  const dialogDietaryRow = document.getElementById(
+    'product-dialog-dietary-row'
+  );
+  const dialogDietary = document.getElementById('product-dialog-dietary');
+  const dialogOrderBtn = document.getElementById('product-dialog-order');
+  let lastTrigger = null;
 
-    window.dispatchEvent(
-      new CustomEvent('bakery:select-item', {
-        detail: {
-          item: button.dataset.orderItem,
-          day: button.dataset.orderDay,
-        },
-      })
+  const openProductModal = (productName, day, trigger) => {
+    const product = bakeItems.find((item) => item.name === productName);
+    if (!product || !dialog || typeof dialog.showModal !== 'function') return;
+
+    lastTrigger = trigger;
+    dialogTitle.textContent = product.name;
+    dialogImage.src = product.image;
+    dialogImage.alt = product.imageAlt;
+    dialogPrice.replaceChildren(
+      ...createAccessiblePrice(product, 'product-price').childNodes
     );
+    dialogDescription.textContent = product.description;
+    dialogDays.textContent =
+      product.days.length === bakeDays.length
+        ? 'Monday to Saturday'
+        : formatDayList(product.days);
+    dialogIngredients.textContent = product.ingredients ?? 'Not listed';
+    dialogAllergens.textContent = product.allergens?.length
+      ? product.allergens.join(', ')
+      : 'None listed';
+
+    if (product.dietaryNote) {
+      dialogDietary.textContent = product.dietaryNote;
+      dialogDietaryRow.hidden = false;
+    } else {
+      dialogDietary.textContent = '';
+      dialogDietaryRow.hidden = true;
+    }
+
+    const actionLabel =
+      day === today && canOrderToday ? 'Order now' : 'Pre-order';
+    dialogOrderBtn.textContent = actionLabel;
+    dialogOrderBtn.dataset.orderItem = product.name;
+    dialogOrderBtn.dataset.orderDay = day;
+
+    dialog.showModal();
+  };
+
+  if (dialog) {
+    dialogClose?.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+      lastTrigger?.focus();
+      lastTrigger = null;
+    });
+    dialogOrderBtn?.addEventListener('click', () => {
+      const { orderItem, orderDay } = dialogOrderBtn.dataset;
+      dialog.close();
+      if (!orderItem) return;
+      window.dispatchEvent(
+        new CustomEvent('bakery:select-item', {
+          detail: { item: orderItem, day: orderDay },
+        })
+      );
+    });
+  }
+
+  elements.products.addEventListener('click', (event) => {
+    const orderButton = event.target.closest('[data-order-item]');
+    if (orderButton) {
+      window.dispatchEvent(
+        new CustomEvent('bakery:select-item', {
+          detail: {
+            item: orderButton.dataset.orderItem,
+            day: orderButton.dataset.orderDay,
+          },
+        })
+      );
+      return;
+    }
+
+    const detailsButton = event.target.closest('[data-product-details]');
+    if (detailsButton) {
+      openProductModal(
+        detailsButton.dataset.productDetails,
+        detailsButton.dataset.productDay,
+        detailsButton
+      );
+    }
   });
 
   elements.pills.addEventListener('change', (event) => {
