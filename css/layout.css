@@ -63,7 +63,7 @@ section p {
   }
 }
 
-@media (max-width: 420px) {
+@media (max-width: 26.25rem) {
   .section-intro {
     font-size: var(--text-sm);
     color: var(--muted-text-color);

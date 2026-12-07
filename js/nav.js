@@ -1,3 +1,5 @@
+const FULLY_VISIBLE_BONUS = 1000;
+
 export function initActiveNav() {
   if (!('IntersectionObserver' in window)) return;
 
@@ -58,7 +60,9 @@ export function initActiveNav() {
       const visibleHeight = entry.intersectionRect.height;
       // Favor a short section when it is almost entirely visible in the active zone.
       const score =
-        entry.intersectionRatio >= 0.85 ? visibleHeight + 1000 : visibleHeight;
+        entry.intersectionRatio >= 0.85
+          ? visibleHeight + FULLY_VISIBLE_BONUS
+          : visibleHeight;
 
       if (score > bestScore) {
         bestScore = score;
