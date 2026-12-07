@@ -28,7 +28,6 @@ export function initContactForm() {
   let hasSubmittedStatus = false;
 
   const showStatus = (message, isError) => {
-    hasSubmittedStatus = false;
     contactStatus.textContent = message;
     contactStatus.classList.toggle('is-error', isError);
   };
@@ -49,6 +48,7 @@ export function initContactForm() {
     );
 
     if (!hasRemainingInvalid && contactStatus.classList.contains('is-error')) {
+      hasSubmittedStatus = false;
       showStatus('', false);
     }
   };
@@ -97,6 +97,7 @@ export function initContactForm() {
     const fail = (field, message) => {
       field.setAttribute('aria-invalid', 'true');
       field.setAttribute('aria-describedby', 'contact-status');
+      hasSubmittedStatus = false;
       showStatus(message, true);
       field.focus();
     };
@@ -126,7 +127,7 @@ export function initContactForm() {
 
     contactStatus.classList.remove('is-error');
     contactStatus.replaceChildren(
-      'WhatsApp should open with your message pre-filled. Press send there to reach us. If nothing opens, ',
+      'WhatsApp should open with your message pre-filled (opens in a new tab). Press send there to reach us. If nothing opens, ',
       fallback,
       ` or call/message ${PHONE_DISPLAY}.`
     );
