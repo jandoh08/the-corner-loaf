@@ -34,6 +34,10 @@
   outline-offset: 0;
 }
 
+.form-field:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .form-field[aria-invalid='true'] {
   border-color: var(--destructive-color);
 }
@@ -68,10 +72,6 @@ select.form-field {
 .form-submit:focus-visible {
   outline: 3px solid var(--secondary-color);
   outline-offset: 0;
-}
-
-.form-field:focus:not(:focus-visible) {
-  outline: none;
 }
 
 .form-submit:hover {

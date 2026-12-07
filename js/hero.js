@@ -11,10 +11,10 @@ export function initHeroStatus(onTick) {
 
     if (statusEls.length) {
       const text = getOpenStatus(now);
-      const isOpen = String(isBakeryOpen(now));
+      const isOpen = isBakeryOpen(now);
       statusEls.forEach((el) => {
         el.textContent = text;
-        el.dataset.open = isOpen;
+        el.dataset.open = String(isOpen);
       });
     }
 
@@ -44,18 +44,29 @@ export function initHeroStatus(onTick) {
     timerId = setInterval(refresh, REFRESH_MS);
   };
 
-  document.addEventListener('visibilitychange', () => {
+  const onVisibilityChange = () => {
     if (document.hidden) {
       stop();
     } else {
       start();
     }
-  });
+  };
 
-  window.addEventListener('pagehide', stop);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) start();
-  });
+  const onPageHide = () => {
+    stop();
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+  };
+
+  const onPageShow = (event) => {
+    if (!event.persisted) return;
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    start();
+  };
+
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
 
   start();
 }
