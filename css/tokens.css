@@ -9,12 +9,15 @@
   --open-color: #2e7d32;
   --open-text-color: #1b5e20;
   --surface-warm-color: #fdfaf5;
+
   --muted-text-color: #5c5046;
   --border-color: #e8dfd3;
   --input-border-color: #85786b;
   --shadow-color: rgb(74 44 10 / 12%);
-  --font-heading: 'Fraunces', georgia, serif;
+
+  --font-heading: 'Fraunces', Georgia, serif;
   --font-body: 'Plus Jakarta Sans', system-ui, sans-serif;
+
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
@@ -22,9 +25,11 @@
   --text-xl: 1.25rem;
   --text-2xl: 1.5rem;
   --text-3xl: 2rem;
+
   --tracking-wide: 0.1em;
   --leading-tight: 1.4;
   --leading-normal: 1.6;
+
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
@@ -33,6 +38,7 @@
   --space-6: 2rem;
   --space-7: 3rem;
   --space-8: 4rem;
+
   --width-3xs: 5rem;
   --width-2xs: 10rem;
   --width-xs: 15rem;
@@ -42,9 +48,11 @@
   --width-xl: 42rem;
   --width-2xl: 56rem;
   --width-3xl: 72rem;
+
   --radius-sm: 0.25rem;
   --radius-md: 0.375rem;
   --radius-full: 999px;
+
   --border-width: 1px;
   --border-width-thick: 2px;
 }

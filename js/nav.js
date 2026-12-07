@@ -1,24 +1,33 @@
-import { bindPageLifecycle } from './helpers.js';
-
 export function initActiveNav() {
-  const links = Array.from(
+  if (!('IntersectionObserver' in window)) return;
+
+  const navLinks = Array.from(
     document.querySelectorAll('.nav-links a[href^="#"]')
   );
-  if (!links.length || !('IntersectionObserver' in window)) return;
+  if (!navLinks.length) return;
 
-  const items = links
-    .map((link) => {
-      const id = link.getAttribute('href').slice(1);
-      const section = document.getElementById(id);
-      return section ? { link, section } : null;
-    })
-    .filter(Boolean);
+  const sectionLinks = new Map();
+  const sections = [];
 
-  if (!items.length) return;
+  navLinks.forEach((link) => {
+    const id = link.getAttribute('href').slice(1);
+    const section = id ? document.getElementById(id) : null;
+    if (!section) return;
 
-  const setActive = (activeLink) => {
-    items.forEach(({ link }) => {
-      if (link === activeLink) {
+    sectionLinks.set(section, link);
+    sections.push(section);
+  });
+
+  if (!sections.length) return;
+
+  let activeSection = null;
+
+  const setActiveSection = (targetSection) => {
+    if (!targetSection || targetSection === activeSection) return;
+    activeSection = targetSection;
+
+    sectionLinks.forEach((link, section) => {
+      if (section === targetSection) {
         link.setAttribute('aria-current', 'location');
       } else {
         link.removeAttribute('aria-current');
@@ -26,47 +35,104 @@ export function initActiveNav() {
     });
   };
 
-  const visible = new Set();
+  const visibleEntries = new Map();
+  const footer = document.querySelector('.footer');
+  let footerVisible = false;
 
-  const observer = new IntersectionObserver(
+  const pickActiveSection = () => {
+    const lastSection = sections.at(-1);
+    if (footerVisible && lastSection) {
+      setActiveSection(lastSection);
+      return;
+    }
+
+    if (visibleEntries.size === 0) return;
+
+    let bestSection = null;
+    let bestScore = -1;
+
+    sections.forEach((section) => {
+      const entry = visibleEntries.get(section);
+      if (!entry) return;
+
+      const visibleHeight = entry.intersectionRect.height;
+      // Favor a short section when it is almost entirely visible in the active zone.
+      const score =
+        entry.intersectionRatio >= 0.85 ? visibleHeight + 1000 : visibleHeight;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestSection = section;
+      }
+    });
+
+    if (bestSection) {
+      setActiveSection(bestSection);
+    }
+  };
+
+  const sectionObserver = new IntersectionObserver(
     (entries) => {
       entries.forEach((entry) => {
         if (entry.isIntersecting) {
-          visible.add(entry.target);
+          visibleEntries.set(entry.target, entry);
         } else {
-          visible.delete(entry.target);
+          visibleEntries.delete(entry.target);
         }
       });
 
-      const activeItem = items.find(({ section }) => visible.has(section));
-      if (activeItem) {
-        setActive(activeItem.link);
-      }
+      pickActiveSection();
     },
     {
-      rootMargin: '-20% 0px -60% 0px',
+      rootMargin: '-15% 0px -45% 0px',
+      threshold: [0, 0.25, 0.5, 0.75, 0.9, 1],
     }
   );
 
+  const footerObserver = footer
+    ? new IntersectionObserver(
+        (entries) => {
+          footerVisible = entries.some((entry) => entry.isIntersecting);
+          pickActiveSection();
+        },
+        { threshold: 0.75 }
+      )
+    : null;
+
   let isObserving = false;
 
-  const observeAll = () => {
+  const observe = () => {
     if (isObserving) return;
-    items.forEach(({ section }) => observer.observe(section));
+    sections.forEach((section) => sectionObserver.observe(section));
+    footerObserver?.observe(footer);
     isObserving = true;
   };
 
-  const disconnectAll = () => {
+  const disconnect = () => {
     if (!isObserving) return;
-    observer.disconnect();
+    sectionObserver.disconnect();
+    footerObserver?.disconnect();
+    visibleEntries.clear();
+    footerVisible = false;
     isObserving = false;
   };
 
-  observeAll();
-
-  items.forEach(({ link }) => {
-    link.addEventListener('click', () => setActive(link));
+  // Update immediately when a nav link is clicked so feedback feels instant.
+  navLinks.forEach((link) => {
+    link.addEventListener('click', () => {
+      const id = link.getAttribute('href').slice(1);
+      const target = id ? document.getElementById(id) : null;
+      if (target && sectionLinks.has(target)) {
+        setActiveSection(target);
+      }
+    });
   });
 
-  bindPageLifecycle(observeAll, disconnectAll);
+  setActiveSection(sections[0]);
+  observe();
+
+  window.addEventListener('pagehide', disconnect);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) observe();
+  });
 }

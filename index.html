@@ -32,9 +32,11 @@
     <link rel="stylesheet" href="css/about.css" />
     <link rel="stylesheet" href="css/forms.css" />
     <link rel="stylesheet" href="css/contact.css" />
+    <link rel="stylesheet" href="css/basket.css" />
     <noscript>
       <style>
         #today-loading,
+        #basket-trigger,
         .day-picker,
         .order-form,
         .contact-form {
@@ -66,7 +68,7 @@
                   d="M12 2a7 7 0 0 0-7 7c0 5.25 7 13 7 13s7-7.75 7-13a7 7 0 0 0-7-7zm0 10a3 3 0 1 1 0-6 3 3 0 0 1 0 6z"
                 />
               </svg>
-              <span class="sr-only">View our location on google maps</span>
+              <span class="sr-only">View our location on Google Maps</span>
               <span>17 Boundary Road, East Legon</span>
             </a>
             <a href="https://wa.me/233551000000">
@@ -101,7 +103,7 @@
             href="https://www.google.com/maps/search/?api=1&query=17+Boundary+Road+East+Legon+Accra"
           >
             <span class="sr-only">
-              View our location on google maps. 17 Boundary Road, East Legon
+              View our location on Google Maps. 17 Boundary Road, East Legon
             </span>
             <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18">
               <path
@@ -126,6 +128,36 @@
             </svg>
           </a>
         </div>
+
+        <button
+          type="button"
+          id="basket-trigger"
+          class="basket-trigger"
+          aria-expanded="false"
+          aria-controls="basket-drawer"
+          aria-label="Open basket, 0 items"
+          data-has-items="false"
+        >
+          <svg
+            aria-hidden="true"
+            xmlns="http://www.w3.org/2000/svg"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M5 11h14l-1.5 9h-11z" />
+            <path d="M9 11V7a3 3 0 0 1 6 0v4" />
+          </svg>
+          <span class="basket-trigger-label">Basket</span>
+          <span id="basket-count" class="basket-count" aria-hidden="true"
+            >0</span
+          >
+        </button>
 
         <ul class="nav-links">
           <li><a href="#menu-section">Menu</a></li>
@@ -308,10 +340,32 @@
           </noscript>
 
           <form id="order-form" class="order-form" novalidate>
-            <p class="order-required-note">All fields are required.</p>
+            <fieldset class="order-type">
+              <legend class="sr-only">Order type</legend>
+              <label class="order-type-option">
+                <input
+                  type="radio"
+                  name="order-type"
+                  value="today-order"
+                  checked
+                />
+                <span>Today's order</span>
+              </label>
+              <label class="order-type-option">
+                <input type="radio" name="order-type" value="pre-order" />
+                <span>Pre-order</span>
+              </label>
+            </fieldset>
 
-            <fieldset class="order-section-group">
-              <legend>Your details</legend>
+            <p id="order-form-help" class="order-help" aria-live="polite">
+              Today's order: showing only what is baked today.
+            </p>
+
+            <p class="order-required-note">
+              Name, collection details, and at least one item are required.
+            </p>
+
+            <div class="order-fields">
               <div class="order-field order-field--name">
                 <label for="order-name">Name</label>
                 <input
@@ -319,46 +373,56 @@
                   id="order-name"
                   class="form-field"
                   autocomplete="name"
+                  maxlength="80"
                   required
                 />
               </div>
-            </fieldset>
 
-            <fieldset class="order-section-group">
-              <legend>Your order</legend>
-
-              <div class="order-type" role="group" aria-label="Order type">
-                <label class="order-type-option">
-                  <input
-                    type="radio"
-                    name="order-type"
-                    value="today-order"
-                    checked
-                  />
-                  <span>Today's order</span>
-                </label>
-                <label class="order-type-option">
-                  <input type="radio" name="order-type" value="pre-order" />
-                  <span>Pre-order</span>
-                </label>
+              <div
+                class="order-field order-field--day"
+                id="order-day-field"
+                hidden
+              >
+                <label for="order-day">Collection day</label>
+                <select id="order-day" class="form-field">
+                  <option value="">Select a day</option>
+                </select>
               </div>
 
-              <p id="order-form-help" class="order-help" aria-live="polite">
-                Today's order: showing only what is baked today.
-              </p>
+              <div class="order-field order-field--time">
+                <label for="order-time">Collection time</label>
+                <select id="order-time" class="form-field" required>
+                  <option value="">Select a time</option>
+                </select>
+              </div>
+            </div>
 
-              <div class="order-fields">
-                <div
-                  class="order-field order-field--day"
-                  id="order-day-field"
-                  hidden
-                >
-                  <label for="order-day">Collection day</label>
-                  <select id="order-day" class="form-field">
-                    <option value="">Select a day</option>
-                  </select>
-                </div>
+            <p
+              id="order-schedule-notice"
+              class="order-schedule-notice"
+              role="status"
+              aria-live="polite"
+              hidden
+            ></p>
 
+            <div
+              id="order-summary"
+              class="order-summary"
+              aria-live="polite"
+              hidden
+            >
+              <div id="order-summary-body" class="order-summary-body"></div>
+              <p id="order-summary-total" class="order-summary-total"></p>
+            </div>
+
+            <details id="order-add-more" class="order-add-more" open>
+              <summary
+                id="order-add-more-summary"
+                class="order-add-more-summary"
+              >
+                Add an item
+              </summary>
+              <div class="order-add-more-fields">
                 <div class="order-field order-field--item">
                   <label for="order-item-select">Item</label>
                   <select id="order-item-select" class="form-field" required>
@@ -366,59 +430,81 @@
                   </select>
                 </div>
 
-                <div class="order-field order-field--time">
-                  <label for="order-time">Collection time</label>
-                  <select id="order-time" class="form-field" required>
-                    <option value="">Select a time</option>
-                  </select>
-                </div>
-
                 <div class="order-field order-field--quantity">
                   <label for="order-quantity">Quantity (up to 10)</label>
-                  <div class="stepper">
+                  <div class="order-quantity-row">
+                    <div class="stepper">
+                      <button
+                        type="button"
+                        class="stepper-btn"
+                        data-step="-1"
+                        aria-label="Decrease quantity"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          width="14"
+                          height="14"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.25"
+                          stroke-linecap="round"
+                        >
+                          <path d="M3.5 8 L12.5 8" />
+                        </svg>
+                      </button>
+                      <input
+                        type="number"
+                        id="order-quantity"
+                        class="form-field"
+                        min="1"
+                        max="10"
+                        step="1"
+                        value="1"
+                        inputmode="numeric"
+                        required
+                      />
+                      <button
+                        type="button"
+                        class="stepper-btn"
+                        data-step="1"
+                        aria-label="Increase quantity"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          width="14"
+                          height="14"
+                          viewBox="0 0 16 16"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2.25"
+                          stroke-linecap="round"
+                        >
+                          <path d="M8 3.5 L8 12.5 M3.5 8 L12.5 8" />
+                        </svg>
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      class="stepper-btn"
-                      data-step="-1"
-                      aria-label="Decrease quantity"
+                      id="order-add-item"
+                      class="order-add-btn"
                     >
-                      &minus;
-                    </button>
-                    <input
-                      type="number"
-                      id="order-quantity"
-                      class="form-field"
-                      min="1"
-                      max="10"
-                      step="1"
-                      value="1"
-                      inputmode="numeric"
-                      required
-                    />
-                    <button
-                      type="button"
-                      class="stepper-btn"
-                      data-step="1"
-                      aria-label="Increase quantity"
-                    >
-                      +
+                      Add to basket
                     </button>
                   </div>
                 </div>
               </div>
-            </fieldset>
-
-            <p
-              id="order-total"
-              class="order-total"
-              aria-live="polite"
-              hidden
-            ></p>
+            </details>
 
             <button type="submit" class="form-submit">
               Send order on WhatsApp
             </button>
-            <p id="order-status" class="form-status" role="status"></p>
+            <p
+              id="order-status"
+              class="form-status"
+              role="status"
+              aria-live="polite"
+            ></p>
           </form>
         </section>
         <section
@@ -432,10 +518,13 @@
           <details class="faq-item" name="faq">
             <summary>How do I place an order?</summary>
             <div class="faq-body">
-              Choose Today's order or Pre-order, add your name and pick your
-              collection time. Choose an item and quantity, then press "Send
-              order on WhatsApp". WhatsApp opens with your order already
-              written, and it is placed when you press send there.
+              <p>
+                Choose Today's order or Pre-order, enter your name, pick your
+                collection time, and add one or more items with their
+                quantities. Then press "Send order on WhatsApp". WhatsApp opens
+                with your full order already written, and it is placed when you
+                press send there.
+              </p>
             </div>
           </details>
 
@@ -494,10 +583,11 @@
             <summary>Is there a limit on how many I can order?</summary>
             <div class="faq-body">
               <p>
-                You can order up to 10 of an item per order. For anything
-                bigger, or to order several different items, send us a message
-                or write to us on WhatsApp, ideally two to three days ahead, and
-                we will tell you what we can do.
+                You can add several items to a single order, up to 10 of each
+                item per order. For anything bigger, send us a
+                <a href="#contact-section">message</a> or write to us on
+                <a href="https://wa.me/233551000000">WhatsApp</a>, ideally two
+                to three days ahead, and we will tell you what we can do.
               </p>
             </div>
           </details>
@@ -571,6 +661,7 @@
                   id="contact-name"
                   class="form-field contact-name-field"
                   autocomplete="name"
+                  maxlength="80"
                   required
                 />
               </div>
@@ -580,6 +671,7 @@
                   id="contact-message"
                   class="form-field"
                   rows="5"
+                  maxlength="1000"
                   required
                 ></textarea>
               </div>
@@ -754,6 +846,63 @@
     <footer class="footer">
       <p>The Corner Loaf &copy; 2026. Handmade in Accra.</p>
     </footer>
+
+    <p
+      id="basket-live-status"
+      class="sr-only"
+      role="status"
+      aria-live="polite"
+    ></p>
+
+    <div id="basket-backdrop" class="basket-backdrop" hidden></div>
+    <aside
+      id="basket-drawer"
+      class="basket-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="basket-drawer-title"
+      hidden
+    >
+      <div class="basket-drawer-header">
+        <h2 id="basket-drawer-title">Your Basket</h2>
+        <button
+          type="button"
+          id="basket-close"
+          class="basket-close-btn"
+          aria-label="Close basket"
+        >
+          <svg
+            aria-hidden="true"
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 16 16"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M3.5 3.5 L12.5 12.5 M12.5 3.5 L3.5 12.5" />
+          </svg>
+        </button>
+      </div>
+      <div id="basket-content" class="basket-drawer-body"></div>
+      <div id="basket-footer" class="basket-drawer-footer" hidden>
+        <p id="basket-total" class="basket-drawer-total"></p>
+        <div class="basket-drawer-actions">
+          <button
+            type="button"
+            id="basket-proceed"
+            class="form-submit basket-proceed-btn"
+          >
+            Proceed to order
+          </button>
+          <button type="button" id="basket-clear" class="basket-clear-btn">
+            Clear basket
+          </button>
+        </div>
+      </div>
+    </aside>
 
     <script src="js/script.js" type="module"></script>
   </body>

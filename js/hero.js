@@ -1,35 +1,47 @@
-import { bindPageLifecycle, getOpenStatus, isBakeryOpen } from './helpers.js';
+import { getBakeryNow, getOpenStatus, isBakeryOpen } from './helpers.js';
 
 const REFRESH_MS = 60 * 1000;
 
-export function initHeroStatus() {
+export function initHeroStatus(onTick) {
   const statusEls = document.querySelectorAll('[data-open-status]');
-  if (!statusEls.length) return;
+  if (!statusEls.length && typeof onTick !== 'function') return;
 
-  const updateStatus = () => {
-    const text = getOpenStatus();
-    statusEls.forEach((el) => {
-      el.textContent = text;
-      el.dataset.open = String(isBakeryOpen());
-    });
-    window.dispatchEvent(new CustomEvent('bakery:tick'));
+  const refresh = () => {
+    const now = getBakeryNow();
+
+    if (statusEls.length) {
+      const text = getOpenStatus(now);
+      const isOpen = String(isBakeryOpen(now));
+      statusEls.forEach((el) => {
+        el.textContent = text;
+        el.dataset.open = isOpen;
+      });
+    }
+
+    if (typeof onTick === 'function') {
+      try {
+        onTick(now);
+      } catch {
+        // Keep status polling active even if a subscriber throws.
+      }
+    }
   };
 
-  let timerId = null;
   let isActive = false;
-
-  const start = () => {
-    if (isActive) return;
-    isActive = true;
-    updateStatus();
-    timerId = setInterval(updateStatus, REFRESH_MS);
-  };
+  let timerId = null;
 
   const stop = () => {
     if (!isActive) return;
     isActive = false;
     clearInterval(timerId);
     timerId = null;
+  };
+
+  const start = () => {
+    if (isActive || document.hidden) return;
+    isActive = true;
+    refresh();
+    timerId = setInterval(refresh, REFRESH_MS);
   };
 
   document.addEventListener('visibilitychange', () => {
@@ -40,9 +52,10 @@ export function initHeroStatus() {
     }
   });
 
-  bindPageLifecycle(() => {
-    if (!document.hidden) start();
-  }, stop);
+  window.addEventListener('pagehide', stop);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) start();
+  });
 
   start();
 }
