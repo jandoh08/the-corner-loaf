@@ -9,7 +9,11 @@ import { initBakes } from './today.js';
 function initSafely(initializer) {
   try {
     return initializer();
-  } catch {
+  } catch (error) {
+    if (import.meta.env.DEV) {
+      // eslint-disable-next-line no-console
+      console.error(error);
+    }
     return null;
   }
 }
