@@ -4,6 +4,7 @@ import {
   bakeryTimeZone,
   openingHours,
   bakeItems,
+  WHATSAPP_NUMBER,
 } from './data.js';
 
 const bakeryTimeFormatter = (() => {
@@ -280,6 +281,10 @@ export function createStepperIcon(type) {
   path.setAttribute('d', STEPPER_ICON_PATHS[type] ?? STEPPER_ICON_PATHS.plus);
   svg.appendChild(path);
   return svg;
+}
+
+export function buildWhatsAppUrl(message) {
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 }
 
 export function createWhatsAppLink(url, label = 'Open WhatsApp') {

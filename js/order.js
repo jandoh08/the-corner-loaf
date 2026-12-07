@@ -1,11 +1,7 @@
 import { createBasketStore } from './basket.js';
+import { openingHours, PHONE_DISPLAY, weekdays } from './data.js';
 import {
-  openingHours,
-  PHONE_DISPLAY,
-  weekdays,
-  WHATSAPP_NUMBER,
-} from './data.js';
-import {
+  buildWhatsAppUrl,
   createAccessiblePrice,
   createWhatsAppLink,
   findBakeItem,
@@ -1025,7 +1021,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       `Pick-up: ${PICKUP_ADDRESS}.`,
     ].join('\n');
 
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+    const url = buildWhatsAppUrl(message);
 
     window.open(url, '_blank', 'noopener,noreferrer');
 

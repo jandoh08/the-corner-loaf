@@ -1,10 +1,6 @@
+import { bakeDays, openingHours, PHONE_DISPLAY } from './data.js';
 import {
-  bakeDays,
-  openingHours,
-  PHONE_DISPLAY,
-  WHATSAPP_NUMBER,
-} from './data.js';
-import {
+  buildWhatsAppUrl,
   createWhatsAppLink,
   formatHour,
   validateContactMessage,
@@ -16,11 +12,6 @@ const SUBMIT_COOLDOWN_MS = 1000;
 // Monday to Saturday, then Sunday last, so days with identical hours sit
 // next to each other and can be grouped into one row ("Monday to Friday").
 const hoursDisplayOrder = [...bakeDays, 'Sunday'];
-
-function buildWhatsAppUrl(name, message) {
-  const text = [`Hi, it's ${name}.`, '', message].join('\n');
-  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
-}
 
 export function initContactForm() {
   const contactForm = document.querySelector('.contact-form');
@@ -126,7 +117,9 @@ export function initContactForm() {
 
     startCooldown();
 
-    const url = buildWhatsAppUrl(nameCheck.value, messageCheck.value);
+    const url = buildWhatsAppUrl(
+      [`Hi, it's ${nameCheck.value}.`, '', messageCheck.value].join('\n')
+    );
     window.open(url, '_blank', 'noopener,noreferrer');
 
     const fallback = createWhatsAppLink(url);
