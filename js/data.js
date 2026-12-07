@@ -8,6 +8,7 @@ export const weekdays = [
   'Saturday',
 ];
 export const bakeDays = weekdays.slice(1);
+export const ALL_BAKES = 'All Bakes';
 
 const baseUrl = import.meta.env.BASE_URL;
 
