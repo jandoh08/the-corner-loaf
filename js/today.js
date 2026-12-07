@@ -38,9 +38,7 @@ function createBasketControl(
   const isOrderToday = isAll
     ? todayAvailable && product.days.includes(today)
     : day === today && todayAvailable;
-  const isClosedTodayView = !isAll && day === today && !todayAvailable;
-  const targetDay =
-    isAll || isClosedTodayView ? (isOrderToday ? today : '') : day;
+  const targetDay = isAll ? (isOrderToday ? today : '') : day;
   const remaining = Math.max(0, max - inBasketQty);
 
   if (justAdded) {
