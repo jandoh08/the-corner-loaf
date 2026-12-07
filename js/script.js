@@ -5,18 +5,18 @@ import { initActiveNav } from './nav.js';
 import { initOrderForm } from './order.js';
 import { initBakes } from './today.js';
 
-function safeInit(initFn) {
+function safeInit(initFn, name) {
   try {
     initFn();
-  } catch {
-    // Keep remaining page widgets functional if one initializer fails
+  } catch (error) {
+    if (import.meta.env.DEV) console.error(`[init] ${name} failed`, error);
   }
 }
 
-safeInit(initHeroStatus);
-safeInit(initBakes);
-safeInit(initContactForm);
-safeInit(initOrderForm);
-safeInit(renderOpeningHours);
-safeInit(initInfoBarHeight);
-safeInit(initActiveNav);
+safeInit(initHeroStatus, 'hero status');
+safeInit(initBakes, 'bakes');
+safeInit(initContactForm, 'contact form');
+safeInit(initOrderForm, 'order form');
+safeInit(renderOpeningHours, 'opening hours');
+safeInit(initInfoBarHeight, 'info bar height');
+safeInit(initActiveNav, 'active nav');
