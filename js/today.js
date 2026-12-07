@@ -1,4 +1,4 @@
-import { bakeDays, bakeItems } from './data.js';
+import { ALL_BAKES, bakeDays, bakeItems } from './data.js';
 import {
   formatDayList,
   formatPrice,
@@ -9,8 +9,6 @@ import {
   getOpenStatusSentence,
   isBeforeClosingToday,
 } from './helpers.js';
-
-const ALL_BAKES = 'All Bakes';
 
 function createAccessiblePrice(product, className = 'product-price') {
   const container = document.createElement('span');
@@ -73,6 +71,12 @@ function createProductCard(product, day, { isToday, canOrderToday }) {
   const footer = document.createElement('div');
   footer.className = 'product-footer';
 
+  const detailsCue = document.createElement('span');
+  detailsCue.className = 'product-details-cue';
+  detailsCue.setAttribute('aria-hidden', 'true');
+  detailsCue.textContent = 'Details';
+  footer.append(detailsCue);
+
   if (day === ALL_BAKES) {
     const tag = document.createElement('span');
     tag.className = 'product-tag';
@@ -122,7 +126,7 @@ function createDayPill(day, { isToday, isSelected }) {
   const short = document.createElement('span');
   short.className = 'day-pill-label';
   short.setAttribute('aria-hidden', 'true');
-  short.textContent = day === 'All Bakes' ? 'All' : day.slice(0, 3);
+  short.textContent = day === ALL_BAKES ? 'All' : day.slice(0, 3);
 
   const full = document.createElement('span');
   full.className = 'sr-only';
