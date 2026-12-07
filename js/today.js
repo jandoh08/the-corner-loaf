@@ -236,8 +236,8 @@ export function initBakes() {
   document.getElementById('today-loading')?.remove();
 
   const now = getBakeryNow();
-  const { weekday: today } = now;
-  const canOrderToday = isBeforeClosingToday(now);
+  let today = now.weekday;
+  let canOrderToday = isBeforeClosingToday(now);
   const { day: startDay, isToday } = getDefaultDay(now);
 
   if (!isToday && elements.noteMessage) {
@@ -261,7 +261,10 @@ export function initBakes() {
     )
   );
 
+  let selectedDay = startDay;
+
   const showDay = (day) => {
+    selectedDay = day;
     const items = getDayItems(day);
 
     renderDay(day, today, items, elements, canOrderToday);
@@ -341,6 +344,7 @@ export function initBakes() {
     });
     dialogOrderBtn?.addEventListener('click', () => {
       const { orderItem, orderDay } = dialogOrderBtn.dataset;
+      lastTrigger = null;
       dialog.close();
       if (!orderItem) return;
       window.dispatchEvent(
@@ -391,5 +395,16 @@ export function initBakes() {
     if (elements.statusSpoken) {
       elements.statusSpoken.textContent = getOpenStatusSentence();
     }
+  });
+
+  window.addEventListener('bakery:tick', () => {
+    const tickNow = getBakeryNow();
+    const nextCanOrderToday = isBeforeClosingToday(tickNow);
+    if (tickNow.weekday === today && nextCanOrderToday === canOrderToday)
+      return;
+
+    today = tickNow.weekday;
+    canOrderToday = nextCanOrderToday;
+    showDay(selectedDay);
   });
 }
