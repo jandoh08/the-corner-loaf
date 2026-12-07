@@ -1,5 +1,10 @@
 import { bakeDays, openingHours, PHONE_DISPLAY } from './data.js';
-import { buildWhatsAppUrl, createWhatsAppLink, formatHour } from './helpers.js';
+import {
+  buildWhatsAppUrl,
+  createWhatsAppLink,
+  formatDayRange,
+  formatHour,
+} from './helpers.js';
 
 // Monday to Saturday, then Sunday last, so days with identical hours sit
 // next to each other and can be grouped into one row ("Monday to Friday").
@@ -106,12 +111,6 @@ function groupDays() {
   });
 
   return groups;
-}
-
-function formatDayRange(days) {
-  if (days.length === 1) return days[0];
-  if (days.length === 2) return `${days[0]} and ${days[1]}`;
-  return `${days[0]} to ${days.at(-1)}`;
 }
 
 export function renderOpeningHours() {

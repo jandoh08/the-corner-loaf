@@ -159,6 +159,13 @@ export function formatDayList(days) {
   return `${days.slice(0, -1).join(', ')} & ${days.at(-1)}`;
 }
 
+// "Monday to Friday" (for consecutive days that share the same opening hours)
+export function formatDayRange(days) {
+  if (days.length === 1) return days[0];
+  if (days.length === 2) return `${days[0]} and ${days[1]}`;
+  return `${days[0]} to ${days.at(-1)}`;
+}
+
 export function bindPageLifecycle(start, stop) {
   window.addEventListener('pagehide', stop);
   window.addEventListener('pageshow', (event) => {

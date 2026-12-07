@@ -1,4 +1,4 @@
-import { bakeItems, openingHours, weekdays } from './data.js';
+import { ALL_BAKES, bakeItems, openingHours, weekdays } from './data.js';
 import {
   buildWhatsAppUrl,
   createWhatsAppLink,
@@ -11,7 +11,12 @@ import {
 } from './helpers.js';
 
 const PICKUP_ADDRESS = '17 Boundary Road, East Legon';
-const SLOT_LENGTH = 0.5;
+const SLOT_MINUTES = 30;
+const TODAY_HELP = "Today's order: showing only what is baked today.";
+const PREORDER_HELP =
+  'Pre-order: pick the day you will collect, then choose from what is baked that day.';
+const PREORDER_ONLY_HELP =
+  "Today's pick-up times are closed. Pick the day you will collect, then choose from what is baked that day.";
 
 function populateSelect(select, placeholder, options) {
   select.replaceChildren(new Option(placeholder, ''));
@@ -31,19 +36,21 @@ function toOption(product) {
   };
 }
 
-function getTimeSlots(day, after = 0) {
+function getTimeSlots(day, afterHour = 0) {
   const hours = openingHours[day];
   if (!hours) return [];
 
+  const afterMinutes = Math.round(afterHour * 60);
+  const lastSlotStart = hours.close * 60 - SLOT_MINUTES;
   const slots = [];
 
   for (
-    let time = hours.open;
-    time <= hours.close - SLOT_LENGTH;
-    time += SLOT_LENGTH
+    let minutes = hours.open * 60;
+    minutes <= lastSlotStart;
+    minutes += SLOT_MINUTES
   ) {
-    if (time > after) {
-      const formatted = formatSlotTime(time);
+    if (minutes > afterMinutes) {
+      const formatted = formatSlotTime(minutes / 60);
       slots.push({ value: formatted, label: formatted });
     }
   }
@@ -114,20 +121,19 @@ export function initOrderForm() {
   };
 
   const updateTotal = () => {
-    if (!totalEl) return null;
+    if (!totalEl) return;
 
     const product = bakeItems.find((item) => item.name === itemSelect.value);
     if (!product) {
       totalEl.hidden = true;
       totalEl.textContent = '';
-      return null;
+      return;
     }
 
     const qty = clampValue(quantity.value);
     const total = product.price * qty;
     totalEl.textContent = `Total: GH₵ ${total} (${qty} × ${formatPrice(product)})`;
     totalEl.hidden = false;
-    return { product, qty, total };
   };
 
   const refill = (select, placeholder, options) => {
@@ -177,33 +183,38 @@ export function initOrderForm() {
     updateTimes(now);
   };
 
+  const getPreorderHelp = () =>
+    todayAvailable ? PREORDER_HELP : PREORDER_ONLY_HELP;
+
   const updateType = (now) => {
     const today = isTodayOrder();
 
     dayField.hidden = today;
     daySelect.required = !today;
 
-    if (today) {
-      help.textContent = "Today's order: showing only what is baked today.";
-    } else {
-      help.textContent = todayAvailable
-        ? 'Pre-order: pick the day you will collect, then choose from what is baked that day.'
-        : "Today's pick-up times are closed. Pick the day you will collect, then choose from what is baked that day.";
-    }
+    help.textContent = today ? TODAY_HELP : getPreorderHelp();
 
     updateChoices(now);
   };
 
-  const setDefaults = () => {
-    const now = getBakeryNow();
-
+  const refreshAvailability = (now) => {
     availableToday = getAvailableToday(now);
     todayAvailable =
       isBeforeClosingToday(now) &&
       getTimeSlots(now.weekday, now.time).length > 0;
     todayRadio.disabled = !todayAvailable;
-    (todayAvailable ? todayRadio : preorderRadio).checked = true;
+  };
+
+  const refreshDayOptions = (now) => {
     populateSelect(daySelect, 'Select a day', getUpcomingDays(now.weekday));
+  };
+
+  const setDefaults = () => {
+    const now = getBakeryNow();
+
+    refreshAvailability(now);
+    (todayAvailable ? todayRadio : preorderRadio).checked = true;
+    refreshDayOptions(now);
     updateType(now);
   };
 
@@ -211,15 +222,11 @@ export function initOrderForm() {
     const now = getBakeryNow();
     const wasTodayAvailable = todayAvailable;
 
-    availableToday = getAvailableToday(now);
-    todayAvailable =
-      isBeforeClosingToday(now) &&
-      getTimeSlots(now.weekday, now.time).length > 0;
-    todayRadio.disabled = !todayAvailable;
+    refreshAvailability(now);
 
     if (isTodayOrder() && !todayAvailable) {
       preorderRadio.checked = true;
-      populateSelect(daySelect, 'Select a day', getUpcomingDays(now.weekday));
+      refreshDayOptions(now);
       updateType(now);
       return;
     }
@@ -227,9 +234,7 @@ export function initOrderForm() {
     if (isTodayOrder()) {
       updateTimes(now);
     } else if (wasTodayAvailable !== todayAvailable) {
-      help.textContent = todayAvailable
-        ? 'Pre-order: pick the day you will collect, then choose from what is baked that day.'
-        : "Today's pick-up times are closed. Pick the day you will collect, then choose from what is baked that day.";
+      help.textContent = getPreorderHelp();
     }
   };
 
@@ -260,11 +265,7 @@ export function initOrderForm() {
     if (!item) return;
 
     const now = getBakeryNow();
-    availableToday = getAvailableToday(now);
-    todayAvailable =
-      isBeforeClosingToday(now) &&
-      getTimeSlots(now.weekday, now.time).length > 0;
-    todayRadio.disabled = !todayAvailable;
+    refreshAvailability(now);
 
     clearAllErrors();
     clearStatus();
@@ -274,7 +275,7 @@ export function initOrderForm() {
       updateType(now);
     } else {
       preorderRadio.checked = true;
-      populateSelect(daySelect, 'Select a day', getUpcomingDays(now.weekday));
+      refreshDayOptions(now);
       updateType(now);
 
       const upcomingOptions = Array.from(daySelect.options)
@@ -282,7 +283,7 @@ export function initOrderForm() {
         .filter(Boolean);
       const targetDay =
         day &&
-        day !== 'All Bakes' &&
+        day !== ALL_BAKES &&
         upcomingOptions.includes(day) &&
         getItemsForDay(day).some((product) => product.name === item)
           ? day
@@ -412,14 +413,14 @@ export function initOrderForm() {
       return;
     }
 
-    if (!timeSelect.value) {
-      showOrderError(timeSelect, 'Please select a pick-up time.');
-      return;
-    }
-
     const selectedItem = itemSelect.selectedOptions[0];
     if (!itemSelect.value || !selectedItem) {
       showOrderError(itemSelect, 'Please select an item to order.');
+      return;
+    }
+
+    if (!timeSelect.value) {
+      showOrderError(timeSelect, 'Please select a pick-up time.');
       return;
     }
 

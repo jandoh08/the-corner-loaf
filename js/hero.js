@@ -1,4 +1,4 @@
-import { getOpenStatus, isBakeryOpen } from './helpers.js';
+import { bindPageLifecycle, getOpenStatus, isBakeryOpen } from './helpers.js';
 
 const REFRESH_MS = 60 * 1000;
 
@@ -8,10 +8,9 @@ export function initHeroStatus() {
 
   const updateStatus = () => {
     const text = getOpenStatus();
-    const isOpen = String(isBakeryOpen());
     statusEls.forEach((el) => {
       el.textContent = text;
-      el.dataset.open = isOpen;
+      el.dataset.open = String(isBakeryOpen());
     });
     window.dispatchEvent(new CustomEvent('bakery:tick'));
   };
@@ -40,10 +39,10 @@ export function initHeroStatus() {
       start();
     }
   });
-  window.addEventListener('pagehide', stop);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted && !document.hidden) start();
-  });
+
+  bindPageLifecycle(() => {
+    if (!document.hidden) start();
+  }, stop);
 
   start();
 }
