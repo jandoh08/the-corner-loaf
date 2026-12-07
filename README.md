@@ -57,3 +57,7 @@ The project documentation is organised by module:
 - **Module 3 (EE03) — Dev Tooling & Version Control**  
   👉 **[docs/ee03/ee03.md](docs/ee03/ee03.md)**  
   Covers the codebase comparison and version selection, modular project architecture, Git branching and pull request workflow, review checklist, and repository configuration conventions.
+
+- **Module 4 (EE04) — Applied JavaScript & Interactivity Enhancement**  
+  👉 **[docs/ee04/ee04.md](docs/ee04/ee04.md)**  
+  Covers the multi-item basket system and slide-over drawer, bakery day-schedule reconciliation, form validation and live pricing, cutoff synchronization, adversarial edge-case hardening, and CSS/Stylelint hygiene.

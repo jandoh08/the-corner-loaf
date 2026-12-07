@@ -62,18 +62,12 @@
 
 .contact-form .contact-name-field {
   width: 100%;
-  max-width: min(100%, var(--width-xs));
 }
 
 .contact-field textarea.form-field {
   resize: vertical;
   min-height: 7rem;
   width: 100%;
-}
-
-.contact-form .form-field:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
 }
 
 .contact-submit {
@@ -84,13 +78,13 @@
   align-self: flex-start;
   max-width: 100%;
   white-space: normal;
-  word-break: break-word;
+  overflow-wrap: break-word;
   text-align: center;
 }
 
 .contact-submit:focus-visible {
   outline: 3px solid var(--secondary-color);
-  outline-offset: 2px;
+  outline-offset: 0;
 }
 
 .contact-form-col,
@@ -154,7 +148,6 @@
   line-height: var(--leading-normal);
   text-decoration: underline;
   text-underline-offset: 2px;
-  word-break: break-word;
   overflow-wrap: anywhere;
   max-width: 100%;
   transition: color 0.15s ease;
@@ -170,7 +163,7 @@
 
 .contact-info-link:focus-visible {
   outline: 3px solid var(--secondary-color);
-  outline-offset: 2px;
+  outline-offset: 0;
   border-radius: var(--radius-sm);
 }
 

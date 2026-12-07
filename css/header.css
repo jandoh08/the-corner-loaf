@@ -17,7 +17,7 @@ header {
   top: calc(-1 * var(--info-bar-height, 0px));
   z-index: 100;
   background-color: var(--background-color);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.1);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
 }
 
 .info-bar {
@@ -43,7 +43,7 @@ header {
   align-items: center;
   flex: 1 1 0%;
   font-family: var(--font-heading);
-  font-size: var(--text-lg);
+  font-size: var(--text-base);
   font-weight: 700;
   line-height: 1.2;
 }
@@ -98,6 +98,7 @@ header {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-1) var(--space-3);
+  order: 2;
   list-style: none;
   margin: 0;
   padding-left: 0;
@@ -122,10 +123,23 @@ header {
   text-underline-offset: 0.4em;
 }
 
+.nav-links a[aria-current='location'] {
+  color: var(--primary-color);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.4em;
+}
+
 .top-bar a:focus-visible,
 .info-bar a:focus-visible {
   outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline-offset: 0;
+}
+
+.top-bar button:focus-visible {
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
 }
 
 @media (min-width: 48rem) {
@@ -187,6 +201,7 @@ header {
   .nav-links {
     flex-basis: auto;
     justify-content: flex-end;
+    order: 1;
     padding-top: 0;
     border-top: none;
   }
