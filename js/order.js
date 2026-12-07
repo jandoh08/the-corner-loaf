@@ -1,8 +1,23 @@
-import { bakeItems, openingHours, weekdays, WHATSAPP_NUMBER } from './data.js';
-import { getBakeryNow } from './helpers.js';
+import { createBasketStore } from './basket.js';
+import { openingHours, PHONE_DISPLAY, weekdays } from './data.js';
+import {
+  buildWhatsAppUrl,
+  createAccessiblePrice,
+  createWhatsAppLink,
+  findBakeItem,
+  formatDayList,
+  formatPrice,
+  formatSlotTime,
+  getAvailableToday,
+  getBakeryNow,
+  getItemsForDay,
+  isBeforeClosingToday,
+  validateCustomerName,
+} from './helpers.js';
 
 const PICKUP_ADDRESS = '17 Boundary Road, East Legon';
 const SLOT_LENGTH = 0.5;
+const SUBMIT_COOLDOWN_MS = 1000;
 
 function populateSelect(select, placeholder, options) {
   select.replaceChildren(new Option(placeholder, ''));
@@ -22,16 +37,6 @@ function toOption(product) {
   };
 }
 
-function formatSlotTime(hours) {
-  const totalMinutes = Math.round(hours * 60);
-  const hour24 = Math.floor(totalMinutes / 60) % 24;
-  const minutes = String(totalMinutes % 60).padStart(2, '0');
-  const hour12 = hour24 % 12 || 12;
-  const period = hour24 >= 12 ? 'pm' : 'am';
-
-  return `${hour12}:${minutes}${period}`;
-}
-
 function getTimeSlots(day, after = 0) {
   const hours = openingHours[day];
   if (!hours) return [];
@@ -44,34 +49,46 @@ function getTimeSlots(day, after = 0) {
     time += SLOT_LENGTH
   ) {
     if (time > after) {
-      slots.push({ value: formatSlotTime(time), label: formatSlotTime(time) });
+      const formatted = formatSlotTime(time);
+      slots.push({ value: formatted, label: formatted });
     }
   }
 
   return slots;
 }
 
-function getUpcomingDays() {
-  const todayIndex = weekdays.indexOf(getBakeryNow().weekday);
+function getUpcomingDays(weekday, includeNextSameDay = false) {
+  const todayIndex = weekdays.indexOf(weekday);
+  const maxOffset = includeNextSameDay ? 7 : 6;
   const days = [];
 
-  for (let offset = 1; offset <= 6; offset += 1) {
+  for (let offset = 1; offset <= maxOffset; offset += 1) {
     const day = weekdays[(todayIndex + offset) % 7];
 
     if (openingHours[day]) {
-      days.push({
-        value: day,
-        label: offset === 1 ? `Tomorrow (${day})` : day,
-      });
+      let label = day;
+      if (offset === 1) {
+        label = `Tomorrow (${day})`;
+      } else if (offset === 7) {
+        label = `Next ${day}`;
+      }
+
+      days.push({ value: day, label });
     }
   }
 
   return days;
 }
 
-export function initOrderForm(availableToday) {
+function hasTodayAvailability(now) {
+  return (
+    isBeforeClosingToday(now) && getTimeSlots(now.weekday, now.time).length > 0
+  );
+}
+
+export function initOrderForm({ basketStore, onEditBasket } = {}) {
   const form = document.getElementById('order-form');
-  if (!form) return;
+  if (!form) return null;
 
   const itemSelect = document.getElementById('order-item-select');
   const daySelect = document.getElementById('order-day');
@@ -84,10 +101,313 @@ export function initOrderForm(availableToday) {
   const todayRadio = form.querySelector('input[value="today-order"]');
   const preorderRadio = form.querySelector('input[value="pre-order"]');
 
+  if (
+    !itemSelect ||
+    !daySelect ||
+    !dayField ||
+    !timeSelect ||
+    !quantity ||
+    !nameInput ||
+    !help ||
+    !status ||
+    !todayRadio ||
+    !preorderRadio
+  ) {
+    return null;
+  }
+
+  const orderSection = document.getElementById('order-section');
+  const addMoreSection = document.getElementById('order-add-more');
+  const addMoreSummary = document.getElementById('order-add-more-summary');
+  const addItemButton = document.getElementById('order-add-item');
+  const scheduleNotice = document.getElementById('order-schedule-notice');
+  const summary = document.getElementById('order-summary');
+  const summaryBody = document.getElementById('order-summary-body');
+  const summaryTotal = document.getElementById('order-summary-total');
+  const submitButton = form.querySelector('button[type="submit"]');
+
+  // Fall back to default bounds if min/max attributes are omitted in markup
+  const min = Number(quantity.min) || 1;
+  const max = Number(quantity.max) || 10;
+
+  const basket = basketStore ?? createBasketStore({ min, max });
+  let currentWeekday = '';
   let todayAvailable = true;
+  let isSubmitting = false;
+  let cooldownId = null;
+  let hasSubmittedStatus = false;
+
+  const validatedFields = [
+    nameInput,
+    daySelect,
+    timeSelect,
+    itemSelect,
+    quantity,
+  ];
+
   const isTodayOrder = () => todayRadio.checked;
 
+  const clearSubmittedStatus = () => {
+    if (!hasSubmittedStatus) return;
+    hasSubmittedStatus = false;
+    status.replaceChildren();
+  };
+
+  const clearScheduleNotice = () => {
+    if (!scheduleNotice) return;
+    scheduleNotice.hidden = true;
+    scheduleNotice.textContent = '';
+  };
+
+  const showScheduleNotice = (message) => {
+    if (!scheduleNotice) return;
+    scheduleNotice.textContent = message;
+    scheduleNotice.hidden = false;
+  };
+
+  const clearFieldError = (field) => {
+    if (!field.hasAttribute('aria-invalid')) return;
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+
+    const hasRemainingInvalid = validatedFields.some((control) =>
+      control.hasAttribute('aria-invalid')
+    );
+
+    if (!hasRemainingInvalid && status.classList.contains('is-error')) {
+      status.textContent = '';
+      status.classList.remove('is-error');
+    }
+  };
+
+  const clearAllErrors = () => {
+    validatedFields.forEach((field) => {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    });
+
+    if (status.classList.contains('is-error')) {
+      status.textContent = '';
+      status.classList.remove('is-error');
+    }
+  };
+
+  const showOrderError = (field, message) => {
+    hasSubmittedStatus = false;
+    if (addMoreSection && (field === itemSelect || field === quantity)) {
+      addMoreSection.open = true;
+    }
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', 'order-status');
+    status.classList.add('is-error');
+    status.textContent = message;
+    field.focus();
+  };
+
+  const syncAddMoreToggle = ({ collapseIfPopulated = false } = {}) => {
+    const hasItems = basket.size > 0;
+    itemSelect.required = !hasItems;
+
+    if (addMoreSummary) {
+      addMoreSummary.textContent = hasItems
+        ? 'Add another item'
+        : 'Add an item';
+    }
+
+    if (!addMoreSection) return;
+    if (!hasItems) {
+      addMoreSection.open = true;
+    } else if (collapseIfPopulated) {
+      addMoreSection.open = false;
+      itemSelect.value = '';
+      quantity.value = String(min);
+    }
+  };
+
+  const showOrderStatus = (message) => {
+    hasSubmittedStatus = false;
+    status.classList.remove('is-error');
+    status.textContent = message;
+  };
+
+  const getSelectedProduct = () => findBakeItem(itemSelect.value);
+
+  const parseQuantity = () => {
+    if (quantity.validity?.badInput) {
+      return { valid: false, value: NaN, reason: 'range' };
+    }
+
+    const raw = quantity.value.trim();
+    const parsed = Number(raw);
+
+    if (raw === '' || !Number.isInteger(parsed) || parsed < min) {
+      return { valid: false, value: parsed, reason: 'range' };
+    }
+
+    if (parsed > max) {
+      return { valid: false, value: parsed, reason: 'max' };
+    }
+
+    return { valid: true, value: parsed, reason: '' };
+  };
+
+  const getAllowedItemsForActiveDay = (now) => {
+    if (isTodayOrder()) {
+      return {
+        items: getAvailableToday(now),
+        dayLabel: 'today',
+      };
+    }
+
+    if (daySelect.value) {
+      return {
+        items: getItemsForDay(daySelect.value),
+        dayLabel: `on ${daySelect.value}`,
+      };
+    }
+
+    return null;
+  };
+
+  const createSummaryRow = (product, qty) => {
+    const row = document.createElement('li');
+    row.className = 'order-basket-item';
+    row.dataset.basketItem = product.name;
+
+    const label = document.createElement('span');
+    label.className = 'order-basket-item-name';
+    label.textContent = `${qty} × ${product.name}`;
+
+    const subtotalEl = createAccessiblePrice(product.price * qty, {
+      className: 'order-basket-subtotal',
+    });
+
+    row.append(label, subtotalEl);
+    return row;
+  };
+
+  const updateOrderSummary = () => {
+    if (!summary || !summaryBody || !summaryTotal) return;
+
+    const entries = basket.getEntries();
+    if (entries.length > 0) {
+      summary.hidden = false;
+
+      const totalUnits = basket.getTotalCount();
+      const totalPrice = basket.getTotalPrice();
+      const list = document.createElement('ul');
+      list.className = 'order-basket-list';
+
+      entries.forEach(({ product, qty }) => {
+        list.appendChild(createSummaryRow(product, qty));
+      });
+
+      const headerRow = document.createElement('div');
+      headerRow.className = 'order-basket-header';
+
+      const heading = document.createElement('p');
+      heading.className = 'order-basket-heading';
+      heading.textContent = `Order summary (${totalUnits} ${totalUnits === 1 ? 'item' : 'items'})`;
+      headerRow.appendChild(heading);
+
+      if (typeof onEditBasket === 'function') {
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'order-basket-edit';
+        editBtn.dataset.editBasket = 'true';
+        editBtn.textContent = 'Edit basket';
+        headerRow.appendChild(editBtn);
+      }
+
+      summaryBody.replaceChildren(headerRow, list);
+
+      const totalLabel = document.createElement('span');
+      totalLabel.textContent = 'Total';
+      summaryTotal.replaceChildren(
+        totalLabel,
+        createAccessiblePrice(totalPrice, { className: 'order-summary-amount' })
+      );
+      return;
+    }
+
+    const product = getSelectedProduct();
+    if (!product) {
+      summary.hidden = true;
+      summaryBody.replaceChildren();
+      summaryTotal.replaceChildren();
+      return;
+    }
+
+    summary.hidden = false;
+
+    const quantityCheck = parseQuantity();
+    const detail = document.createElement('p');
+    detail.className = 'order-summary-detail';
+
+    if (!quantityCheck.valid) {
+      detail.replaceChildren(
+        `${product.name} (`,
+        createAccessiblePrice(product.price, { unit: product.priceUnit }),
+        ')'
+      );
+      summaryBody.replaceChildren(detail);
+      summaryTotal.textContent = `Enter a quantity between ${min} and ${max} to see total.`;
+      return;
+    }
+
+    const total = product.price * quantityCheck.value;
+    detail.replaceChildren(
+      `${quantityCheck.value} × ${product.name} (`,
+      createAccessiblePrice(product.price, { unit: product.priceUnit }),
+      ')'
+    );
+    summaryBody.replaceChildren(detail);
+
+    const totalLabel = document.createElement('span');
+    totalLabel.textContent = 'Total';
+    summaryTotal.replaceChildren(
+      totalLabel,
+      createAccessiblePrice(total, { className: 'order-summary-amount' })
+    );
+  };
+
+  const reconcileBasketForCurrentDay = (now = getBakeryNow()) => {
+    if (basket.size === 0) return [];
+
+    const allowed = getAllowedItemsForActiveDay(now);
+    if (!allowed) return [];
+
+    const removed = basket.reconcileAllowed(
+      allowed.items.map((product) => product.name),
+      { source: 'order-reconcile' }
+    );
+
+    if (removed.length > 0) {
+      showScheduleNotice(
+        `Removed ${formatDayList(removed)} — not baked ${allowed.dayLabel}.`
+      );
+    } else {
+      clearScheduleNotice();
+    }
+
+    return removed;
+  };
+
   const refill = (select, placeholder, options) => {
+    const sameOptions =
+      select.options.length === options.length + 1 &&
+      select.options[0].textContent === placeholder &&
+      options.every(
+        (option, index) =>
+          select.options[index + 1].value === option.value &&
+          select.options[index + 1].textContent === option.label
+      );
+
+    if (sameOptions) {
+      select.disabled = options.length === 0;
+      return;
+    }
+
     const previous = select.value;
 
     populateSelect(select, placeholder, options);
@@ -98,30 +418,45 @@ export function initOrderForm(availableToday) {
     }
   };
 
-  const updateItems = () => {
+  const updateHelpText = () => {
+    if (isTodayOrder()) {
+      help.textContent = "Today's order: showing only what is baked today.";
+    } else {
+      help.textContent = todayAvailable
+        ? 'Pre-order: pick the day you will collect, then choose from what is baked that day.'
+        : "Today's pick-up times are closed. Pick the day you will collect, then choose from what is baked that day.";
+    }
+  };
+
+  const updateItems = (now, { reconcile = true } = {}) => {
     let products = [];
     let placeholder = 'Select an item';
 
     if (isTodayOrder()) {
-      products = availableToday;
+      products = getAvailableToday(now);
     } else if (daySelect.value) {
-      products = bakeItems.filter((product) =>
-        product.days.includes(daySelect.value)
-      );
+      products = getItemsForDay(daySelect.value);
     } else {
       placeholder = 'Choose a collection day';
     }
 
     refill(itemSelect, placeholder, products.map(toOption));
+    if (addItemButton) {
+      addItemButton.disabled = itemSelect.disabled;
+    }
+    if (reconcile) {
+      reconcileBasketForCurrentDay(now);
+    }
+    updateOrderSummary();
   };
 
-  const updateTimes = () => {
+  const updateTimes = (now) => {
     let slots = [];
     let placeholder = 'Select a time';
 
     if (isTodayOrder()) {
-      const { weekday, time } = getBakeryNow();
-      slots = getTimeSlots(weekday, time);
+      const currentNow = now ?? getBakeryNow();
+      slots = getTimeSlots(currentNow.weekday, currentNow.time);
     } else if (daySelect.value) {
       slots = getTimeSlots(daySelect.value);
     } else {
@@ -131,59 +466,317 @@ export function initOrderForm(availableToday) {
     refill(timeSelect, placeholder, slots);
   };
 
-  const updateChoices = () => {
-    updateItems();
-    updateTimes();
+  const updateChoices = (now, options) => {
+    updateItems(now, options);
+    updateTimes(now);
   };
 
-  const updateType = () => {
+  const updateType = (now, options) => {
     const today = isTodayOrder();
 
     dayField.hidden = today;
     daySelect.required = !today;
-
     if (today) {
-      help.textContent = "Today's order: showing only what is baked today.";
-    } else {
-      help.textContent = todayAvailable
-        ? 'Pre-order: pick the day you will collect, then choose from what is baked that day.'
-        : "Today's pick-up times are closed. Pick the day you will collect, then choose from what is baked that day.";
+      clearFieldError(daySelect);
     }
 
-    updateChoices();
+    updateHelpText();
+    updateChoices(now, options);
   };
 
-  const setDefaults = () => {
-    const { weekday, time } = getBakeryNow();
-
-    todayAvailable = getTimeSlots(weekday, time).length > 0;
+  const setDefaults = (now = getBakeryNow()) => {
+    currentWeekday = now.weekday;
+    todayAvailable = hasTodayAvailability(now);
     todayRadio.disabled = !todayAvailable;
     (todayAvailable ? todayRadio : preorderRadio).checked = true;
-    populateSelect(daySelect, 'Select a day', getUpcomingDays());
-    updateType();
+    refill(
+      daySelect,
+      'Select a day',
+      getUpcomingDays(now.weekday, !todayAvailable)
+    );
+    updateType(now, { reconcile: false });
+    syncAddMoreToggle({ collapseIfPopulated: true });
+  };
+
+  const refreshAvailability = (now = getBakeryNow()) => {
+    const nextTodayAvailable = hasTodayAvailability(now);
+    const dayChanged = now.weekday !== currentWeekday;
+    const availabilityChanged = nextTodayAvailable !== todayAvailable;
+
+    currentWeekday = now.weekday;
+    todayAvailable = nextTodayAvailable;
+    todayRadio.disabled = !todayAvailable;
+
+    if (dayChanged || availabilityChanged) {
+      refill(
+        daySelect,
+        'Select a day',
+        getUpcomingDays(now.weekday, !todayAvailable)
+      );
+    }
+
+    if (!todayAvailable && isTodayOrder()) {
+      preorderRadio.checked = true;
+      updateType(now, { reconcile: true });
+      return { switchedToPreorder: true };
+    }
+
+    if (availabilityChanged) {
+      updateHelpText();
+    }
+
+    if (isTodayOrder()) {
+      if (dayChanged) {
+        updateItems(now, { reconcile: true });
+      }
+      updateTimes(now);
+    } else if (dayChanged) {
+      updateChoices(now, { reconcile: true });
+    }
+
+    return { switchedToPreorder: false };
+  };
+
+  const clampQuantityValue = (rawValue) => {
+    const value = Math.trunc(Number(rawValue));
+    if (!Number.isFinite(value) || value < min) return min;
+    return Math.min(max, value);
+  };
+
+  const applyClampedQuantity = (rawValue) => {
+    quantity.value = String(clampQuantityValue(rawValue));
+    clearFieldError(quantity);
+    updateOrderSummary();
+  };
+
+  const releaseCooldown = () => {
+    if (cooldownId !== null) {
+      clearTimeout(cooldownId);
+      cooldownId = null;
+    }
+    isSubmitting = false;
+    submitButton?.removeAttribute('aria-disabled');
+  };
+
+  const startCooldown = () => {
+    releaseCooldown();
+    isSubmitting = true;
+    submitButton?.setAttribute('aria-disabled', 'true');
+    cooldownId = setTimeout(releaseCooldown, SUBMIT_COOLDOWN_MS);
+  };
+
+  const getAvailableDayOptionValues = () =>
+    Array.from(daySelect.options)
+      .map((option) => option.value)
+      .filter(Boolean);
+
+  // Quietly pre-configure the order form day when the user adds their first item from the menu.
+  const applyPreferredDay = ({ itemName, day } = {}) => {
+    const product = findBakeItem(itemName);
+    if (!product) return;
+
+    const now = getBakeryNow();
+    refreshAvailability(now);
+    clearScheduleNotice();
+
+    const useToday =
+      todayAvailable &&
+      product.days.includes(now.weekday) &&
+      (!day || day === now.weekday);
+
+    if (useToday) {
+      todayRadio.checked = true;
+      updateType(now, { reconcile: false });
+      return;
+    }
+
+    preorderRadio.checked = true;
+    updateType(now, { reconcile: false });
+
+    const upcoming = getAvailableDayOptionValues();
+    const targetDay =
+      day && upcoming.includes(day) && product.days.includes(day)
+        ? day
+        : upcoming.find((candidate) => product.days.includes(candidate));
+
+    if (targetDay) {
+      daySelect.value = targetDay;
+      updateChoices(now, { reconcile: false });
+    }
+  };
+
+  const syncOrderDayToBasket = (now = getBakeryNow()) => {
+    const entries = basket.getEntries();
+    if (entries.length === 0) {
+      clearScheduleNotice();
+      return { conflict: false };
+    }
+
+    const currentAllowed = getAllowedItemsForActiveDay(now);
+    const currentAllowedSet = new Set(
+      (currentAllowed?.items ?? []).map((product) => product.name)
+    );
+    const currentDayFitsAll =
+      Boolean(currentAllowed) &&
+      entries.every(({ product }) => currentAllowedSet.has(product.name));
+
+    if (currentDayFitsAll) {
+      clearScheduleNotice();
+      return { conflict: false };
+    }
+
+    const commonDays = basket.getCommonBakeDays();
+    const upcoming = getAvailableDayOptionValues();
+
+    if (todayAvailable && commonDays.includes(now.weekday)) {
+      todayRadio.checked = true;
+      updateType(now, { reconcile: false });
+      showScheduleNotice(
+        "Switched to Today's order so all items in your basket can be collected today."
+      );
+      return { conflict: false };
+    }
+
+    const matchingUpcoming = upcoming.find((candidate) =>
+      commonDays.includes(candidate)
+    );
+    if (matchingUpcoming) {
+      preorderRadio.checked = true;
+      updateType(now, { reconcile: false });
+      daySelect.value = matchingUpcoming;
+      updateChoices(now, { reconcile: false });
+      const dayOptionLabel =
+        daySelect.selectedOptions[0]?.textContent || matchingUpcoming;
+      showScheduleNotice(
+        `Switched to Pre-order for ${dayOptionLabel} so all items in your basket can be collected together.`
+      );
+      return { conflict: false };
+    }
+
+    // No single day bakes every item together — warn clearly without silently dropping items while browsing.
+    const unavailableHere = currentAllowed
+      ? entries
+          .filter(({ product }) => !currentAllowedSet.has(product.name))
+          .map(({ product }) => product.name)
+      : [];
+
+    if (unavailableHere.length > 0) {
+      showScheduleNotice(
+        `${formatDayList(unavailableHere)} ${unavailableHere.length === 1 ? 'is' : 'are'} not baked ${currentAllowed.dayLabel}. Switch collection day or edit your basket before ordering.`
+      );
+    } else {
+      showScheduleNotice(
+        'Your basket has items baked on different days. Edit your basket or pick a collection day to keep only items baked that day.'
+      );
+    }
+
+    return { conflict: true };
+  };
+
+  // Called when clicking "Proceed to order" in the basket drawer.
+  const proceedFromBasket = () => {
+    const now = getBakeryNow();
+    refreshAvailability(now);
+    clearSubmittedStatus();
+    clearAllErrors();
+
+    syncOrderDayToBasket(now);
+
+    if (orderSection) {
+      const prefersReducedMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)'
+      ).matches;
+      orderSection.scrollIntoView({
+        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    }
+
+    const focusTarget = !nameInput.value.trim()
+      ? nameInput
+      : !isTodayOrder() && !daySelect.value
+        ? daySelect
+        : !timeSelect.value
+          ? timeSelect
+          : submitButton || itemSelect;
+
+    focusTarget.focus({ preventScroll: true });
+    syncAddMoreToggle({ collapseIfPopulated: true });
   };
 
   setDefaults();
 
-  todayRadio.addEventListener('change', updateType);
-  preorderRadio.addEventListener('change', updateType);
-  daySelect.addEventListener('change', updateChoices);
+  if (basket.size > 0) {
+    syncOrderDayToBasket();
+  }
 
-  // Fall back to default bounds if min/max attributes are omitted in markup
-  const min = Number(quantity.min) || 1;
-  const max = Number(quantity.max) || 10;
-
-  const clampQuantity = () => {
-    const value = Math.trunc(Number(quantity.value));
-
-    if (!Number.isFinite(value) || value < min) {
-      quantity.value = min;
-    } else {
-      quantity.value = Math.min(max, value);
+  basket.subscribe((meta) => {
+    updateOrderSummary();
+    if (meta?.source === 'menu' || meta?.source === 'drawer') {
+      syncOrderDayToBasket();
+    } else if (basket.size === 0) {
+      clearScheduleNotice();
     }
-  };
+    syncAddMoreToggle({
+      collapseIfPopulated:
+        meta?.source === 'menu' || meta?.source === 'order-form',
+    });
+  });
 
-  quantity.addEventListener('change', clampQuantity);
+  todayRadio.addEventListener('change', () => {
+    clearSubmittedStatus();
+    clearAllErrors();
+    updateType(getBakeryNow(), { reconcile: true });
+  });
+
+  preorderRadio.addEventListener('change', () => {
+    clearSubmittedStatus();
+    clearAllErrors();
+    updateType(getBakeryNow(), { reconcile: true });
+  });
+
+  daySelect.addEventListener('change', () => {
+    clearSubmittedStatus();
+    clearFieldError(daySelect);
+    clearFieldError(timeSelect);
+    clearFieldError(itemSelect);
+    updateChoices(undefined, { reconcile: true });
+  });
+
+  timeSelect.addEventListener('change', () => {
+    clearSubmittedStatus();
+    if (timeSelect.value) clearFieldError(timeSelect);
+  });
+
+  itemSelect.addEventListener('change', () => {
+    clearSubmittedStatus();
+    if (itemSelect.value) clearFieldError(itemSelect);
+    updateOrderSummary();
+  });
+
+  nameInput.addEventListener('input', () => {
+    if (nameInput.value.trim()) clearSubmittedStatus();
+    if (validateCustomerName(nameInput.value).valid) {
+      clearFieldError(nameInput);
+    }
+  });
+
+  quantity.addEventListener('input', () => {
+    clearSubmittedStatus();
+    if (parseQuantity().valid) {
+      clearFieldError(quantity);
+    }
+    updateOrderSummary();
+  });
+
+  quantity.addEventListener('change', () => {
+    const quantityCheck = parseQuantity();
+    if (quantityCheck.valid) {
+      applyClampedQuantity(quantityCheck.value);
+    } else {
+      updateOrderSummary();
+    }
+  });
 
   quantity.addEventListener('keydown', (event) => {
     if (['-', '+', '.', ',', 'e', 'E'].includes(event.key)) {
@@ -191,69 +784,284 @@ export function initOrderForm(availableToday) {
     }
   });
 
+  addItemButton?.addEventListener('click', () => {
+    clearSubmittedStatus();
+    clearScheduleNotice();
+
+    const selectedProduct = getSelectedProduct();
+    if (!itemSelect.value || !selectedProduct) {
+      showOrderError(itemSelect, 'Please select an item to add.');
+      return;
+    }
+
+    const quantityCheck = parseQuantity();
+    if (!quantityCheck.valid) {
+      const quantityError =
+        quantityCheck.reason === 'max'
+          ? `The most you can order here is ${max} per order. For more, send us a message.`
+          : `Please enter a whole number between ${min} and ${max}.`;
+      showOrderError(quantity, quantityError);
+      return;
+    }
+
+    const result = basket.add(selectedProduct.name, quantityCheck.value, {
+      source: 'order-form',
+    });
+    clearFieldError(itemSelect);
+    clearFieldError(quantity);
+    itemSelect.value = '';
+    quantity.value = String(min);
+    updateOrderSummary();
+
+    if (result.alreadyAtMax) {
+      showOrderStatus(
+        `${selectedProduct.name} is already at the maximum of ${max} per order.`
+      );
+    } else if (result.capped) {
+      showOrderStatus(
+        `Updated ${selectedProduct.name} to the maximum of ${max} per order.`
+      );
+    } else if (result.incremented) {
+      showOrderStatus(
+        `Updated ${selectedProduct.name} quantity to ${result.qty}.`
+      );
+    } else {
+      showOrderStatus(
+        `Added ${result.qty} × ${selectedProduct.name} to your basket.`
+      );
+    }
+  });
+
+  summary?.addEventListener('click', (event) => {
+    const editBtn = event.target.closest('[data-edit-basket]');
+    if (!editBtn) return;
+
+    onEditBasket?.(editBtn);
+  });
+
   form.addEventListener('click', (event) => {
     const button = event.target.closest('[data-step]');
     if (!button) return;
 
-    const next = (Number(quantity.value) || min) + Number(button.dataset.step);
-    quantity.value = Math.min(max, Math.max(min, next));
+    clearSubmittedStatus();
+    const current = Number(quantity.value);
+    const base =
+      Number.isFinite(current) && quantity.value.trim() !== '' ? current : min;
+    applyClampedQuantity(base + Number(button.dataset.step));
   });
-
-  const showOrderError = (field, message) => {
-    status.classList.add('is-error');
-    status.textContent = message;
-    field.focus();
-  };
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (isSubmitting) return;
 
-    if (Number(quantity.value) > max) {
+    const now = getBakeryNow();
+    const previousTime = timeSelect.value;
+    const { switchedToPreorder } = refreshAvailability(now);
+
+    validatedFields.forEach((field) => {
+      field.removeAttribute('aria-invalid');
+      field.removeAttribute('aria-describedby');
+    });
+
+    if (switchedToPreorder) {
       showOrderError(
-        quantity,
-        `The most you can order here is ${max} per order. For more, send us a message.`
+        daySelect,
+        "Today's pick-up times have closed. Please choose a collection day for a pre-order."
       );
       return;
     }
 
-    const selectedItem = itemSelect.selectedOptions[0];
-    if (!itemSelect.value || !selectedItem) {
-      showOrderError(itemSelect, 'Please select an item to order.');
-      return;
-    }
-
-    if (!timeSelect.value) {
-      showOrderError(timeSelect, 'Please select a pick-up time.');
+    const nameCheck = validateCustomerName(nameInput.value);
+    if (!nameCheck.valid) {
+      showOrderError(nameInput, nameCheck.error);
       return;
     }
 
     const today = isTodayOrder();
+    const validUpcomingDays = getUpcomingDays(now.weekday, !todayAvailable);
+    const hasValidPreorderDay = validUpcomingDays.some(
+      (option) => option.value === daySelect.value
+    );
+
+    if (!today && (!daySelect.value || !hasValidPreorderDay)) {
+      if (daySelect.value && !hasValidPreorderDay) {
+        refill(daySelect, 'Select a day', validUpcomingDays);
+        updateChoices(now, { reconcile: false });
+      }
+      showOrderError(daySelect, 'Please select a valid collection day.');
+      return;
+    }
+
+    const removedOnSubmit = reconcileBasketForCurrentDay(now);
+    if (removedOnSubmit.length > 0) {
+      if (basket.size === 0 && !itemSelect.value) {
+        showOrderError(
+          itemSelect,
+          removedOnSubmit.length === 1
+            ? 'Your previous item is not baked on the selected day. Please add an available item.'
+            : 'Your previous items are not baked on the selected day. Please add an available item.'
+        );
+      } else {
+        hasSubmittedStatus = false;
+        status.classList.add('is-error');
+        status.textContent = `${formatDayList(removedOnSubmit)} ${removedOnSubmit.length === 1 ? 'was' : 'were'} removed because ${removedOnSubmit.length === 1 ? 'it is' : 'they are'} not baked on the selected day. Please review your order and submit again.`;
+        submitButton?.focus();
+      }
+      return;
+    }
+
+    const validSlots = today
+      ? getTimeSlots(now.weekday, now.time)
+      : getTimeSlots(daySelect.value);
+    const hasValidTimeSlot = validSlots.some(
+      (slot) => slot.value === timeSelect.value
+    );
+
+    if (!timeSelect.value || !hasValidTimeSlot) {
+      if (timeSelect.value && !hasValidTimeSlot) {
+        refill(timeSelect, 'Select a time', validSlots);
+      }
+      const timeError =
+        previousTime && today
+          ? 'Your selected pick-up time has passed. Please choose an available time.'
+          : today
+            ? 'Please select an available pick-up time for today.'
+            : 'Please select a valid pick-up time.';
+      showOrderError(timeSelect, timeError);
+      return;
+    }
+
+    const selectedProduct = getSelectedProduct();
+    if (basket.size === 0 && (!itemSelect.value || !selectedProduct)) {
+      showOrderError(
+        itemSelect,
+        'Please select or add at least one item to order.'
+      );
+      return;
+    }
+
+    if (basket.size > 0 && selectedProduct) {
+      showOrderError(
+        itemSelect,
+        `Click "Add to basket" to include ${selectedProduct.name}, or clear the item selector before sending.`
+      );
+      return;
+    }
+
+    const finalLines = new Map();
+    basket.getEntries().forEach(({ product, qty }) => {
+      finalLines.set(product.name, qty);
+    });
+
+    if (basket.size === 0 && selectedProduct) {
+      const quantityCheck = parseQuantity();
+      if (!quantityCheck.valid) {
+        const quantityError =
+          quantityCheck.reason === 'max'
+            ? `The most you can order here is ${max} per order. For more, send us a message.`
+            : `Please enter a whole number between ${min} and ${max}.`;
+        showOrderError(quantity, quantityError);
+        return;
+      }
+
+      finalLines.set(selectedProduct.name, quantityCheck.value);
+    }
+
+    const allowed = getAllowedItemsForActiveDay(now);
+    const allowedNames = new Set(
+      (allowed?.items ?? []).map((product) => product.name)
+    );
+    const unavailable = Array.from(finalLines.keys()).filter(
+      (itemName) => !allowedNames.has(itemName)
+    );
+    if (unavailable.length > 0) {
+      basket.reconcileAllowed(allowedNames, { source: 'submit-guard' });
+      showScheduleNotice(
+        `Removed ${formatDayList(unavailable)} — not baked ${allowed?.dayLabel ?? 'on this day'}.`
+      );
+      showOrderError(
+        itemSelect,
+        unavailable.length === 1
+          ? 'An item in your basket is not baked on the selected day. Please review your order.'
+          : 'Some items in your basket are not baked on the selected day. Please review your order.'
+      );
+      return;
+    }
+
+    startCooldown();
+
+    let grandTotal = 0;
+    const itemLines = [];
+    finalLines.forEach((qty, itemName) => {
+      const product = findBakeItem(itemName);
+      if (!product) return;
+      const lineTotal = product.price * qty;
+      grandTotal += lineTotal;
+      itemLines.push(
+        `  - ${qty} × ${product.name} (${formatPrice(product)}) = GH₵ ${lineTotal}`
+      );
+    });
+
+    const collectionDay = today
+      ? 'Today'
+      : daySelect.value === now.weekday
+        ? `Next ${daySelect.value}`
+        : daySelect.value;
+
     const message = [
       "Hello Marcus! I'd like to order from The Corner Loaf:",
       '',
+      `• Name: ${nameCheck.value}`,
       `• Type: ${today ? "Today's order" : 'Pre-order'}`,
-      `• Collection: ${today ? 'Today' : daySelect.value} at ${timeSelect.value}`,
-      `• Item: ${selectedItem.textContent}`,
-      `• Quantity: ${quantity.value}`,
-      `• Name: ${nameInput.value.trim()}`,
+      `• Collection: ${collectionDay} at ${timeSelect.value}`,
+      '• Items:',
+      ...itemLines,
+      `• Total: GH₵ ${grandTotal}`,
       '',
       `Pick-up: ${PICKUP_ADDRESS}.`,
     ].join('\n');
 
-    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+    const url = buildWhatsAppUrl(message);
 
-    window.open(url, '_blank', 'noopener');
+    window.open(url, '_blank', 'noopener,noreferrer');
 
-    const fallback = document.createElement('a');
-    fallback.href = url;
-    fallback.target = '_blank';
-    fallback.rel = 'noopener';
-    fallback.textContent = 'Open WhatsApp';
+    const fallback = createWhatsAppLink(url);
+
+    const resetBtn = document.createElement('button');
+    resetBtn.type = 'button';
+    resetBtn.className = 'order-reset-btn';
+    resetBtn.dataset.orderReset = 'true';
+    resetBtn.textContent = 'Start new order';
 
     status.classList.remove('is-error');
     status.replaceChildren(
       'Your order is ready in WhatsApp. Press send there to place it. Did WhatsApp not open? ',
-      fallback
+      fallback,
+      ` or call/message ${PHONE_DISPLAY}. `,
+      resetBtn
     );
+    hasSubmittedStatus = true;
   });
+
+  status.addEventListener('click', (event) => {
+    if (!event.target.closest('[data-order-reset]')) return;
+    basket.clear({ source: 'order-reset' });
+    clearScheduleNotice();
+    clearAllErrors();
+    clearSubmittedStatus();
+    itemSelect.value = '';
+    quantity.value = String(min);
+    updateOrderSummary();
+    syncAddMoreToggle();
+    nameInput.focus();
+  });
+
+  window.addEventListener('pagehide', releaseCooldown);
+
+  return {
+    canOrderToday: (now = getBakeryNow()) => hasTodayAvailability(now),
+    refreshAvailability,
+    applyPreferredDay,
+    proceedFromBasket,
+  };
 }

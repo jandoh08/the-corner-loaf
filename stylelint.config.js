@@ -4,35 +4,15 @@ export default {
   rules: {
     // Allow existing BEM-style modifier classes (e.g., .order-field--day)
     'selector-class-pattern': null,
-    // Handled by Prettier / existing section formatting conventions
+    // Allow logical token groups separated by blank lines in css/tokens.css
     'custom-property-empty-line-before': null,
-    'rule-empty-line-before': null,
-    'declaration-empty-line-before': null,
-    // Component stylesheets intentionally override base/shared rules by cascade order
+    // Component stylesheets intentionally group rules by section rather than specificity order
     'no-descending-specificity': null,
-    // Keep legacy min-width/max-width media queries compatible across older browsers
+    // Keep min-width/max-width media queries for broad browser compatibility
     'media-feature-range-notation': null,
-    // Preserve readable legacy rgba()/hex/font-family formatting across existing CSS
-    'color-function-notation': null,
-    'color-function-alias-notation': null,
-    'alpha-value-notation': null,
-    'color-hex-length': null,
-    'font-family-name-quotes': null,
-    'value-keyword-case': null,
-    // Allow explicit vendor prefixes where needed for cross-browser compatibility
+    // Allow vendor prefixes required to hide number input spinners across engines
     'property-no-vendor-prefix': null,
-    // Surface deprecated CSS as warnings so existing code isn't blocked while flagging tech debt
-    'property-no-deprecated': [
-      true,
-      {
-        severity: 'warning',
-      },
-    ],
-    'declaration-property-value-keyword-no-deprecated': [
-      true,
-      {
-        severity: 'warning',
-      },
-    ],
+    // Preserve proper-case font family names in custom properties (e.g., Georgia)
+    'value-keyword-case': ['lower', { ignoreProperties: [/^--font-/] }],
   },
 };
