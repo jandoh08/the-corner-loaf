@@ -537,6 +537,7 @@ export function initBasketDrawer({
 
     if (action === 'increment') {
       const result = store.increment(itemName, { source: 'drawer' });
+      announce(`${itemName}: ${result.qty}`);
       const targetAction = result.qty >= store.max ? 'decrement' : 'increment';
       drawer
         .querySelector(
@@ -545,6 +546,7 @@ export function initBasketDrawer({
         ?.focus();
     } else if (action === 'decrement') {
       const nextQty = store.decrement(itemName, { source: 'drawer' });
+      announce(`${itemName}: ${nextQty}`);
       const targetAction = nextQty <= store.min ? 'increment' : 'decrement';
       drawer
         .querySelector(
