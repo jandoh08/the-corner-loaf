@@ -151,7 +151,15 @@ function createProductCard(
 
   const name = document.createElement('h4');
   name.className = 'product-name';
-  name.textContent = product.name;
+  const detailsButton = document.createElement('button');
+  detailsButton.type = 'button';
+  detailsButton.className = 'product-details-trigger';
+  detailsButton.dataset.productDetails = product.name;
+  detailsButton.dataset.productDay = day;
+  detailsButton.setAttribute('aria-haspopup', 'dialog');
+  detailsButton.setAttribute('aria-label', `${product.name} details`);
+  detailsButton.textContent = product.name;
+  name.appendChild(detailsButton);
 
   const price = createAccessiblePrice(product.price, {
     unit: product.priceUnit,
@@ -170,6 +178,12 @@ function createProductCard(
   if (day === ALL_BAKES) {
     footer.appendChild(createScheduleTag(product));
   }
+
+  const detailsCue = document.createElement('span');
+  detailsCue.className = 'product-details-cue';
+  detailsCue.setAttribute('aria-hidden', 'true');
+  detailsCue.textContent = 'Details';
+  footer.appendChild(detailsCue);
 
   const controlSlot = document.createElement('div');
   controlSlot.className = 'product-action-slot';
@@ -444,6 +458,116 @@ export function initBakes({
   renderPills();
   showDay(startDay);
 
+  const dialog = document.getElementById('product-dialog');
+  const dialogTitle = document.getElementById('product-dialog-title');
+  const dialogClose = document.getElementById('product-dialog-close');
+  const dialogImage = document.getElementById('product-dialog-image');
+  const dialogPrice = document.getElementById('product-dialog-price');
+  const dialogDescription = document.getElementById(
+    'product-dialog-description'
+  );
+  const dialogDays = document.getElementById('product-dialog-days');
+  const dialogIngredients = document.getElementById(
+    'product-dialog-ingredients'
+  );
+  const dialogAllergens = document.getElementById('product-dialog-allergens');
+  const dialogDietaryRow = document.getElementById(
+    'product-dialog-dietary-row'
+  );
+  const dialogDietary = document.getElementById('product-dialog-dietary');
+  const dialogOrderButton = document.getElementById('product-dialog-order');
+  let lastDialogTrigger = null;
+
+  const openProductDialog = (itemName, day, trigger) => {
+    const product = findBakeItem(itemName);
+    if (!product || !dialog || typeof dialog.showModal !== 'function') return;
+
+    lastDialogTrigger = trigger;
+    dialogTitle.textContent = product.name;
+    dialogImage.src = product.image;
+    dialogImage.alt = product.imageAlt;
+    dialogPrice.replaceChildren(
+      createAccessiblePrice(product.price, {
+        unit: product.priceUnit,
+        className: 'product-price',
+      })
+    );
+    dialogDescription.textContent = product.description;
+    dialogDays.textContent =
+      product.days.length === bakeDays.length
+        ? 'Monday to Saturday'
+        : formatDayList(product.days);
+    dialogIngredients.textContent = product.ingredients ?? 'Not listed';
+    dialogAllergens.textContent = product.allergens?.length
+      ? product.allergens.join(', ')
+      : 'None listed';
+
+    if (product.dietaryNote) {
+      dialogDietary.textContent = product.dietaryNote;
+      dialogDietaryRow.hidden = false;
+    } else {
+      dialogDietary.textContent = '';
+      dialogDietaryRow.hidden = true;
+    }
+
+    const alreadyAtMax =
+      basketStore && basketStore.getQty(product.name) >= basketStore.max;
+    dialogOrderButton.textContent = alreadyAtMax
+      ? `Max in basket (${basketStore.max})`
+      : 'Add to basket';
+    dialogOrderButton.setAttribute(
+      'aria-label',
+      alreadyAtMax
+        ? `${product.name} is already at the basket limit`
+        : `Add ${product.name} to basket`
+    );
+    dialogOrderButton.disabled = !basketStore || alreadyAtMax;
+    dialogOrderButton.dataset.orderItem = product.name;
+    dialogOrderButton.dataset.orderDay = day === ALL_BAKES ? '' : day;
+
+    dialog.showModal();
+  };
+
+  if (dialog) {
+    dialogClose?.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('click', (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener('close', () => {
+      lastDialogTrigger?.focus();
+      lastDialogTrigger = null;
+    });
+    dialogOrderButton?.addEventListener('click', () => {
+      const { orderItem, orderDay } = dialogOrderButton.dataset;
+      if (!basketStore || !orderItem) return;
+
+      const wasEmpty = basketStore.size === 0;
+      const preferredDay = orderDay || null;
+      const result = basketStore.add(orderItem, 1, {
+        source: 'menu',
+        day: preferredDay,
+      });
+
+      if (!result.added) {
+        dialogOrderButton.disabled = result.alreadyAtMax;
+        if (result.alreadyAtMax) {
+          dialogOrderButton.textContent = `Max in basket (${basketStore.max})`;
+        }
+        return;
+      }
+
+      if (wasEmpty) {
+        onFirstBasketAdd?.({ itemName: orderItem, day: preferredDay });
+      }
+
+      const count = basketStore.getTotalCount();
+      onAnnounce?.(
+        `Added 1 × ${orderItem} to basket. ${count} ${count === 1 ? 'item' : 'items'} in basket.`
+      );
+      dialog.close();
+    });
+  }
+
   basketStore?.subscribe((meta) => {
     if (meta?.type === 'clear') {
       clearAddedFeedback();
@@ -495,6 +619,16 @@ export function initBakes({
   });
 
   elements.products.addEventListener('click', (event) => {
+    const detailsButton = event.target.closest('[data-product-details]');
+    if (detailsButton) {
+      openProductDialog(
+        detailsButton.dataset.productDetails,
+        detailsButton.dataset.productDay,
+        detailsButton
+      );
+      return;
+    }
+
     if (!basketStore) return;
 
     const openBtn = event.target.closest('[data-basket-open]');

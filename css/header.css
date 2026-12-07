@@ -132,10 +132,14 @@ header {
 }
 
 .top-bar a:focus-visible,
-.top-bar button:focus-visible,
 .info-bar a:focus-visible {
   outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline-offset: 0;
+}
+
+.top-bar button:focus-visible {
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
 }
 
 @media (min-width: 48rem) {

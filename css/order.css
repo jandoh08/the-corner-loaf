@@ -71,7 +71,7 @@
 
 .order-type-option input:focus-visible + span {
   outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline-offset: 0;
 }
 
 .order-type-option input:disabled {
@@ -175,7 +175,7 @@
 
 .order-add-more-summary:focus-visible {
   outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline-offset: 0;
   border-radius: var(--radius-sm);
 }
 
@@ -230,8 +230,8 @@
 }
 
 .order-add-btn:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
 }
 
 .order-add-btn:disabled {
@@ -303,8 +303,8 @@
 .stepper-btn:focus-visible {
   position: relative;
   z-index: 1;
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
 }
 
 .order-schedule-notice {
@@ -377,8 +377,8 @@
 }
 
 .order-basket-edit:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
   border-radius: var(--radius-sm);
 }
 
@@ -462,8 +462,8 @@
 }
 
 .order-reset-btn:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
   border-radius: var(--radius-sm);
 }
 
@@ -492,7 +492,7 @@
 
   .order-type-option input:focus-visible + span {
     outline: 3px solid Highlight;
-    outline-offset: 2px;
+    outline-offset: 0;
   }
 
   .order-type-option input:disabled + span {

@@ -154,8 +154,8 @@ body.has-drawer-open {
 }
 
 .basket-close-btn:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
 }
 
 .basket-drawer-body {
@@ -201,8 +201,8 @@ body.has-drawer-open {
 }
 
 .basket-browse-btn:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
 }
 
 .basket-schedule-info,
@@ -331,7 +331,7 @@ body.has-drawer-open {
 }
 
 .order-basket-step-btn:focus-visible {
-  outline: 3px solid var(--primary-color);
+  outline: 3px solid var(--secondary-color);
   outline-offset: -3px;
 }
 
@@ -367,8 +367,8 @@ body.has-drawer-open {
 }
 
 .order-basket-remove:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
 }
 
 .basket-drawer-footer {
@@ -430,8 +430,8 @@ body.has-drawer-open {
 }
 
 .basket-clear-btn:focus-visible {
-  outline: 3px solid var(--primary-color);
-  outline-offset: 2px;
+  outline: 3px solid var(--secondary-color);
+  outline-offset: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {

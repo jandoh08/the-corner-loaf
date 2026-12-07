@@ -6,67 +6,74 @@ import { initActiveNav } from './nav.js';
 import { initOrderForm } from './order.js';
 import { initBakes } from './today.js';
 
-function initSafely(initializer) {
+function initSafely(initializer, name) {
   try {
     return initializer();
   } catch (error) {
     if (import.meta.env.DEV) {
-      // eslint-disable-next-line no-console
-      console.error(error);
+      console.error(`[init] ${name} failed`, error);
     }
     return null;
   }
 }
 
-const basketStore = initSafely(() => createBasketStore());
+const basketStore = initSafely(() => createBasketStore(), 'basket store');
 
 let basketDrawer = null;
 
-const orderController = initSafely(() =>
-  initOrderForm({
-    basketStore,
-    onEditBasket: (triggerEl) => basketDrawer?.open(triggerEl),
-  })
+const orderController = initSafely(
+  () =>
+    initOrderForm({
+      basketStore,
+      onEditBasket: (triggerEl) => basketDrawer?.open(triggerEl),
+    }),
+  'order form'
 );
 
-basketDrawer = initSafely(() =>
-  initBasketDrawer({
-    store: basketStore,
-    onProceedToOrder: () => orderController?.proceedFromBasket(),
-    onBrowseMenu: () => {
-      const menu = document.getElementById('menu-section');
-      if (!menu) return;
-      const prefersReducedMotion = window.matchMedia(
-        '(prefers-reduced-motion: reduce)'
-      ).matches;
-      menu.scrollIntoView({
-        behavior: prefersReducedMotion ? 'auto' : 'smooth',
-        block: 'start',
-      });
-    },
-  })
+basketDrawer = initSafely(
+  () =>
+    initBasketDrawer({
+      store: basketStore,
+      onProceedToOrder: () => orderController?.proceedFromBasket(),
+      onBrowseMenu: () => {
+        const menu = document.getElementById('menu-section');
+        if (!menu) return;
+        const prefersReducedMotion = window.matchMedia(
+          '(prefers-reduced-motion: reduce)'
+        ).matches;
+        menu.scrollIntoView({
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+          block: 'start',
+        });
+      },
+    }),
+  'basket drawer'
 );
 
-const bakesController = initSafely(() =>
-  initBakes({
-    basketStore,
-    canOrderToday: orderController
-      ? (now) => orderController.canOrderToday(now)
-      : undefined,
-    onFirstBasketAdd: (selection) =>
-      orderController?.applyPreferredDay(selection),
-    onAnnounce: (message) => basketDrawer?.announce(message),
-  })
+const bakesController = initSafely(
+  () =>
+    initBakes({
+      basketStore,
+      canOrderToday: orderController
+        ? (now) => orderController.canOrderToday(now)
+        : undefined,
+      onFirstBasketAdd: (selection) =>
+        orderController?.applyPreferredDay(selection),
+      onAnnounce: (message) => basketDrawer?.announce(message),
+    }),
+  'bakes'
 );
 
-initSafely(() =>
-  initHeroStatus((now) => {
-    orderController?.refreshAvailability(now);
-    bakesController?.refreshTimeState(now);
-  })
+initSafely(
+  () =>
+    initHeroStatus((now) => {
+      orderController?.refreshAvailability(now);
+      bakesController?.refreshTimeState(now);
+    }),
+  'hero status'
 );
 
-initSafely(() => initContactForm());
-initSafely(() => renderOpeningHours());
-initSafely(() => initInfoBarHeight());
-initSafely(() => initActiveNav());
+initSafely(() => initContactForm(), 'contact form');
+initSafely(() => renderOpeningHours(), 'opening hours');
+initSafely(() => initInfoBarHeight(), 'info bar height');
+initSafely(() => initActiveNav(), 'active nav');
