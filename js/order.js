@@ -401,6 +401,18 @@ export function initOrderForm() {
 
     clearAllErrors();
 
+    const now = getBakeryNow();
+    refreshAvailability(now);
+    if (isTodayOrder() && !todayAvailable) {
+      preorderRadio.checked = true;
+      updateType(now);
+      showOrderError(
+        daySelect,
+        "Today's pick-up times have closed. Please choose a collection day for a pre-order."
+      );
+      return;
+    }
+
     const customerName = nameInput.value.trim();
     if (!customerName) {
       showOrderError(nameInput, 'Please enter your name.');
@@ -421,6 +433,18 @@ export function initOrderForm() {
 
     if (!timeSelect.value) {
       showOrderError(timeSelect, 'Please select a pick-up time.');
+      return;
+    }
+
+    const validSlots = today
+      ? getTimeSlots(now.weekday, now.time)
+      : getTimeSlots(daySelect.value);
+    if (!validSlots.some((slot) => slot.value === timeSelect.value)) {
+      updateTimes(now);
+      showOrderError(
+        timeSelect,
+        'That pick-up time has passed. Please choose another time.'
+      );
       return;
     }
 
