@@ -153,9 +153,17 @@ export function isBeforeClosingToday(now = getBakeryNow()) {
   return Boolean(hours) && now.time < hours.close;
 }
 
+// "Tuesday & Friday", "Monday, Wednesday & Friday" (for scattered bake days)
 export function formatDayList(days) {
   if (days.length === 1) return days[0];
   return `${days.slice(0, -1).join(', ')} & ${days.at(-1)}`;
+}
+
+export function bindPageLifecycle(start, stop) {
+  window.addEventListener('pagehide', stop);
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted) start();
+  });
 }
 
 export function getDefaultDay(now = getBakeryNow()) {

@@ -1,3 +1,5 @@
+import { bindPageLifecycle } from './helpers.js';
+
 export function initInfoBarHeight() {
   const header = document.querySelector('header');
   const infoBar = document.querySelector('.info-bar');
@@ -24,8 +26,5 @@ export function initInfoBarHeight() {
 
   observeInfoBar();
 
-  window.addEventListener('pagehide', disconnectInfoBar);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) observeInfoBar();
-  });
+  bindPageLifecycle(observeInfoBar, disconnectInfoBar);
 }

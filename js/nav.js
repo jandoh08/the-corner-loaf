@@ -1,3 +1,5 @@
+import { bindPageLifecycle } from './helpers.js';
+
 export function initActiveNav() {
   const links = Array.from(
     document.querySelectorAll('.nav-links a[href^="#"]')
@@ -66,8 +68,5 @@ export function initActiveNav() {
     link.addEventListener('click', () => setActive(link));
   });
 
-  window.addEventListener('pagehide', disconnectAll);
-  window.addEventListener('pageshow', (event) => {
-    if (event.persisted) observeAll();
-  });
+  bindPageLifecycle(observeAll, disconnectAll);
 }
