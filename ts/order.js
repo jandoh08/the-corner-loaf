@@ -1,5 +1,11 @@
 import { createBasketStore } from './basket.js';
-import { openingHours, PHONE_DISPLAY, weekdays } from './data.js';
+import {
+  getBakeDays,
+  getBakeItemPrice,
+  openingHours,
+  PHONE_DISPLAY,
+  weekdays,
+} from './data.js';
 import {
   buildWhatsAppUrl,
   createAccessiblePrice,
@@ -27,7 +33,8 @@ function populateSelect(select, placeholder, options) {
 }
 
 function spokenPrice(product) {
-  return `${product.price} cedis${product.priceUnit ? ` per ${product.priceUnit}` : ''}`;
+  const { amount, unitLabel } = getBakeItemPrice(product);
+  return `${amount} cedis${unitLabel ? ` per ${unitLabel}` : ''}`;
 }
 
 function toOption(product) {
@@ -278,7 +285,8 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     label.className = 'order-basket-item-name';
     label.textContent = `${qty} × ${product.name}`;
 
-    const subtotalEl = createAccessiblePrice(product.price * qty, {
+    const { amount } = getBakeItemPrice(product);
+    const subtotalEl = createAccessiblePrice(amount * qty, {
       className: 'order-basket-subtotal',
     });
 
@@ -343,11 +351,12 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     const quantityCheck = parseQuantity();
     const detail = document.createElement('p');
     detail.className = 'order-summary-detail';
+    const { amount, unitLabel } = getBakeItemPrice(product);
 
     if (!quantityCheck.valid) {
       detail.replaceChildren(
         `${product.name} (`,
-        createAccessiblePrice(product.price, { unit: product.priceUnit }),
+        createAccessiblePrice(amount, { unit: unitLabel }),
         ')'
       );
       summaryBody.replaceChildren(detail);
@@ -355,10 +364,10 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       return;
     }
 
-    const total = product.price * quantityCheck.value;
+    const total = amount * quantityCheck.value;
     detail.replaceChildren(
       `${quantityCheck.value} × ${product.name} (`,
-      createAccessiblePrice(product.price, { unit: product.priceUnit }),
+      createAccessiblePrice(amount, { unit: unitLabel }),
       ')'
     );
     summaryBody.replaceChildren(detail);
@@ -581,7 +590,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
 
     const useToday =
       todayAvailable &&
-      product.days.includes(now.weekday) &&
+      getBakeDays(product).includes(now.weekday) &&
       (!day || day === now.weekday);
 
     if (useToday) {
@@ -594,10 +603,11 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     updateType(now, { reconcile: false });
 
     const upcoming = getAvailableDayOptionValues();
+    const productDays = getBakeDays(product);
     const targetDay =
-      day && upcoming.includes(day) && product.days.includes(day)
+      day && upcoming.includes(day) && productDays.includes(day)
         ? day
-        : upcoming.find((candidate) => product.days.includes(candidate));
+        : upcoming.find((candidate) => productDays.includes(candidate));
 
     if (targetDay) {
       daySelect.value = targetDay;
@@ -995,7 +1005,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     finalLines.forEach((qty, itemName) => {
       const product = findBakeItem(itemName);
       if (!product) return;
-      const lineTotal = product.price * qty;
+      const lineTotal = getBakeItemPrice(product).amount * qty;
       grandTotal += lineTotal;
       itemLines.push(
         `  - ${qty} × ${product.name} (${formatPrice(product)}) = GH₵ ${lineTotal}`

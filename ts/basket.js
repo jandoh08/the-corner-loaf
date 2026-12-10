@@ -1,4 +1,4 @@
-import { bakeDays } from './data.js';
+import { bakeDays, getBakeDays, getBakeItemPrice } from './data.js';
 import {
   createAccessiblePrice,
   createStepperIcon,
@@ -69,13 +69,14 @@ function loadPersistedItems({ min, max }) {
 }
 
 function formatScheduleHint(product) {
-  if (product.days.length === bakeDays.length) {
+  const days = getBakeDays(product);
+  if (days.length === bakeDays.length) {
     return 'Baked Mon–Sat';
   }
-  if (product.days.length === 1) {
-    return `${product.days[0]}s only`;
+  if (days.length === 1) {
+    return `${days[0]}s only`;
   }
-  return `Baked: ${formatDayList(product.days)}`;
+  return `Baked: ${formatDayList(days)}`;
 }
 
 export function createBasketStore({
@@ -117,7 +118,7 @@ export function createBasketStore({
 
   const getTotalPrice = () =>
     getEntries().reduce(
-      (sum, { product, qty }) => sum + product.price * qty,
+      (sum, { product, qty }) => sum + getBakeItemPrice(product).amount * qty,
       0
     );
 
@@ -125,7 +126,7 @@ export function createBasketStore({
     const entries = getEntries();
     if (entries.length === 0) return [...bakeDays];
     return bakeDays.filter((day) =>
-      entries.every(({ product }) => product.days.includes(day))
+      entries.every(({ product }) => getBakeDays(product).includes(day))
     );
   };
 
@@ -269,7 +270,8 @@ function createDrawerItem(product, qty, { min, max }) {
   title.className = 'basket-drawer-item-name';
   title.textContent = product.name;
 
-  const subtotal = createAccessiblePrice(product.price * qty, {
+  const { amount, unitLabel } = getBakeItemPrice(product);
+  const subtotal = createAccessiblePrice(amount * qty, {
     className: 'basket-drawer-item-subtotal',
   });
 
@@ -278,7 +280,7 @@ function createDrawerItem(product, qty, { min, max }) {
   const meta = document.createElement('p');
   meta.className = 'basket-drawer-item-meta';
   meta.append(
-    createAccessiblePrice(product.price, { unit: product.priceUnit }),
+    createAccessiblePrice(amount, { unit: unitLabel }),
     ` · ${formatScheduleHint(product)}`
   );
 

@@ -5,6 +5,8 @@ import {
   openingHours,
   bakeItems,
   WHATSAPP_NUMBER,
+  getBakeDays,
+  getBakeItemPrice,
 } from './data.js';
 
 const bakeryTimeFormatter = (() => {
@@ -27,7 +29,8 @@ export function formatCurrency(amount, unit = '') {
 }
 
 export function formatPrice(product) {
-  return formatCurrency(product.price, product.priceUnit);
+  const { amount, unitLabel } = getBakeItemPrice(product);
+  return formatCurrency(amount, unitLabel);
 }
 
 export function createAccessiblePrice(
@@ -213,7 +216,7 @@ export function findBakeItem(name) {
 }
 
 export function getItemsForDay(day) {
-  return bakeItems.filter((product) => product.days.includes(day));
+  return bakeItems.filter((product) => getBakeDays(product).includes(day));
 }
 
 export function getAvailableToday(nowOrDate) {

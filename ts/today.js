@@ -1,4 +1,4 @@
-import { bakeDays, bakeItems } from './data.js';
+import { bakeDays, bakeItems, getBakeDays, getBakeItemPrice } from './data.js';
 import {
   createAccessiblePrice,
   createStepperIcon,
@@ -18,13 +18,14 @@ const ADDED_FEEDBACK_MS = 1200;
 function createScheduleTag(product) {
   const tag = document.createElement('span');
   tag.className = 'product-tag';
+  const days = getBakeDays(product);
 
-  if (product.days.length === bakeDays.length) {
+  if (days.length === bakeDays.length) {
     tag.textContent = 'Baked every day (Monday to Saturday)';
-  } else if (product.days.length === 1) {
-    tag.textContent = `${product.days[0]}s only`;
+  } else if (days.length === 1) {
+    tag.textContent = `${days[0]}s only`;
   } else {
-    tag.textContent = `Baked: ${formatDayList(product.days)}`;
+    tag.textContent = `Baked: ${formatDayList(days)}`;
   }
 
   return tag;
@@ -35,8 +36,9 @@ function createBasketControl(
   { day, today, todayAvailable, inBasketQty, pendingQty, justAdded, max }
 ) {
   const isAll = day === ALL_BAKES;
+  const productDays = getBakeDays(product);
   const isOrderToday = isAll
-    ? todayAvailable && product.days.includes(today)
+    ? todayAvailable && productDays.includes(today)
     : day === today && todayAvailable;
   const targetDay = isAll ? (isOrderToday ? today : '') : day;
   const remaining = Math.max(0, max - inBasketQty);
@@ -161,8 +163,9 @@ function createProductCard(
   detailsButton.textContent = product.name;
   name.appendChild(detailsButton);
 
-  const price = createAccessiblePrice(product.price, {
-    unit: product.priceUnit,
+  const { amount, unitLabel } = getBakeItemPrice(product);
+  const price = createAccessiblePrice(amount, {
+    unit: unitLabel,
     className: 'product-price',
   });
 
@@ -486,17 +489,19 @@ export function initBakes({
     dialogTitle.textContent = product.name;
     dialogImage.src = product.image;
     dialogImage.alt = product.imageAlt;
+    const { amount, unitLabel } = getBakeItemPrice(product);
     dialogPrice.replaceChildren(
-      createAccessiblePrice(product.price, {
-        unit: product.priceUnit,
+      createAccessiblePrice(amount, {
+        unit: unitLabel,
         className: 'product-price',
       })
     );
     dialogDescription.textContent = product.description;
+    const days = getBakeDays(product);
     dialogDays.textContent =
-      product.days.length === bakeDays.length
+      days.length === bakeDays.length
         ? 'Monday to Saturday'
-        : formatDayList(product.days);
+        : formatDayList(days);
     dialogIngredients.textContent = product.ingredients ?? 'Not listed';
     dialogAllergens.textContent = product.allergens?.length
       ? product.allergens.join(', ')
