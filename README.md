@@ -61,3 +61,7 @@ The project documentation is organised by module:
 - **Module 4 (EE04) — Applied JavaScript & Interactivity Enhancement**  
   👉 **[docs/ee04/ee04.md](docs/ee04/ee04.md)**  
   Covers the multi-item basket system and slide-over drawer, bakery day-schedule reconciliation, form validation and live pricing, cutoff synchronization, adversarial edge-case hardening, and CSS/Stylelint hygiene.
+
+- **Module 5 (EE05) — TypeScript Fundamentals & Menu Data Modeling**<br>
+  👉 **[docs/ee05/ee05.md](docs/ee05/ee05.md)**<br>
+  Covers the TypeScript menu model, pre-order behavior, menu filters, responsive layout fixes, field validation, basket-confirmed ordering, and screenshots.
