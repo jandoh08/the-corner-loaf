@@ -1,12 +1,12 @@
 import { createBasketStore, initBasketDrawer } from './basket.js';
 import { initContactForm, renderOpeningHours } from './contact.js';
 import { initHeroStatus } from './hero.js';
-import { initInfoBarHeight } from './info-bar.ts';
+import { initInfoBarHeight } from './info-bar.js';
 import { initActiveNav } from './nav.js';
 import { initOrderForm } from './order.js';
 import { initBakes } from './today.js';
 
-function initSafely(initializer, name) {
+function initSafely<T>(initializer: () => T, name: string): T | null {
   try {
     return initializer();
   } catch (error) {
@@ -19,7 +19,7 @@ function initSafely(initializer, name) {
 
 const basketStore = initSafely(() => createBasketStore(), 'basket store');
 
-let basketDrawer = null;
+let basketDrawer: ReturnType<typeof initBasketDrawer> = null;
 
 const orderController = initSafely(
   () =>
@@ -54,9 +54,9 @@ const bakesController = initSafely(
   () =>
     initBakes({
       basketStore,
-      canOrderToday: orderController
-        ? (now) => orderController.canOrderToday(now)
-        : undefined,
+      ...(orderController
+        ? { canOrderToday: (now) => orderController.canOrderToday(now) }
+        : {}),
       onFirstBasketAdd: (selection) =>
         orderController?.applyPreferredDay(selection),
       onAnnounce: (message) => basketDrawer?.announce(message),
