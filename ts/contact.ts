@@ -1,4 +1,4 @@
-import { bakeDays, openingHours, PHONE_DISPLAY } from './data.js';
+import { type Weekday, bakeDays, openingHours, PHONE_DISPLAY } from './data.js';
 import {
   buildWhatsAppUrl,
   createWhatsAppLink,
@@ -11,34 +11,42 @@ const SUBMIT_COOLDOWN_MS = 1000;
 
 // Monday to Saturday, then Sunday last, so days with identical hours sit
 // next to each other and can be grouped into one row ("Monday to Friday").
-const hoursDisplayOrder = [...bakeDays, 'Sunday'];
+const hoursDisplayOrder: Weekday[] = [...bakeDays, 'Sunday'];
 
-export function initContactForm() {
-  const contactForm = document.querySelector('.contact-form');
+export function initContactForm(): void {
+  const contactForm = document.querySelector<HTMLFormElement>('.contact-form');
   const contactStatus = document.getElementById('contact-status');
-  const nameEl = document.getElementById('contact-name');
-  const messageEl = document.getElementById('contact-message');
+  const nameEl = document.querySelector<HTMLInputElement>('#contact-name');
+  const messageEl =
+    document.querySelector<HTMLTextAreaElement>('#contact-message');
   if (!contactForm || !contactStatus || !nameEl || !messageEl) return;
 
-  const submitButton = contactForm.querySelector('button[type="submit"]');
-  const fields = [nameEl, messageEl];
+  const submitButton = contactForm.querySelector<HTMLButtonElement>(
+    'button[type="submit"]'
+  );
+  const fields: (HTMLInputElement | HTMLTextAreaElement)[] = [
+    nameEl,
+    messageEl,
+  ];
 
   let isSubmitting = false;
-  let cooldownId = null;
+  let cooldownId: number | null = null;
   let hasSubmittedStatus = false;
 
-  const showStatus = (message, isError) => {
+  const showStatus = (message: string, isError: boolean): void => {
     contactStatus.textContent = message;
     contactStatus.classList.toggle('is-error', isError);
   };
 
-  const clearSubmittedStatus = () => {
+  const clearSubmittedStatus = (): void => {
     if (!hasSubmittedStatus) return;
     hasSubmittedStatus = false;
     contactStatus.replaceChildren();
   };
 
-  const clearFieldError = (field) => {
+  const clearFieldError = (
+    field: HTMLInputElement | HTMLTextAreaElement
+  ): void => {
     if (!field.hasAttribute('aria-invalid')) return;
     field.removeAttribute('aria-invalid');
     field.removeAttribute('aria-describedby');
@@ -53,14 +61,14 @@ export function initContactForm() {
     }
   };
 
-  const clearAllFieldErrors = () => {
+  const clearAllFieldErrors = (): void => {
     fields.forEach((field) => {
       field.removeAttribute('aria-invalid');
       field.removeAttribute('aria-describedby');
     });
   };
 
-  const releaseCooldown = () => {
+  const releaseCooldown = (): void => {
     if (cooldownId !== null) {
       clearTimeout(cooldownId);
       cooldownId = null;
@@ -69,7 +77,7 @@ export function initContactForm() {
     submitButton?.removeAttribute('aria-disabled');
   };
 
-  const startCooldown = () => {
+  const startCooldown = (): void => {
     releaseCooldown();
     isSubmitting = true;
     submitButton?.setAttribute('aria-disabled', 'true');
@@ -94,7 +102,10 @@ export function initContactForm() {
     event.preventDefault();
     if (isSubmitting) return;
 
-    const fail = (field, message) => {
+    const fail = (
+      field: HTMLInputElement | HTMLTextAreaElement,
+      message: string
+    ): void => {
       field.setAttribute('aria-invalid', 'true');
       field.setAttribute('aria-describedby', 'contact-status');
       hasSubmittedStatus = false;
@@ -140,14 +151,16 @@ export function initContactForm() {
   window.addEventListener('pagehide', releaseCooldown);
 }
 
-function describeHours(hours) {
+function describeHours(
+  hours: { open: number; close: number } | null | undefined
+): string {
   return hours
     ? `${formatHour(hours.open)} to ${formatHour(hours.close)}`
     : 'Closed';
 }
 
-function groupDays() {
-  const groups = [];
+function groupDays(): { days: Weekday[]; text: string }[] {
+  const groups: { days: Weekday[]; text: string }[] = [];
 
   hoursDisplayOrder.forEach((day) => {
     const text = describeHours(openingHours[day]);
@@ -163,13 +176,16 @@ function groupDays() {
   return groups;
 }
 
-function formatDayRange(days) {
-  if (days.length === 1) return days[0];
+function formatDayRange(days: readonly Weekday[]): string {
+  const firstDay = days[0];
+  const lastDay = days.at(-1);
+  if (!firstDay || !lastDay) return '';
+  if (days.length === 1) return firstDay;
   if (days.length === 2) return `${days[0]} and ${days[1]}`;
-  return `${days[0]} to ${days.at(-1)}`;
+  return `${firstDay} to ${lastDay}`;
 }
 
-export function renderOpeningHours() {
+export function renderOpeningHours(): void {
   const list = document.getElementById('contact-hours');
   if (!list) return;
 
