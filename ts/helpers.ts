@@ -284,7 +284,7 @@ export function isBeforeClosingToday(
   return hours !== null && hours !== undefined && time < hours.close;
 }
 
-export function formatDayList(days: readonly Weekday[]): string {
+export function formatDayList(days: readonly string[]): string {
   const lastDay = days.at(-1);
   if (!lastDay) return '';
   if (days.length === 1) return lastDay;
