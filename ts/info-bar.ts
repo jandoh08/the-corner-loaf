@@ -1,6 +1,6 @@
-export function initInfoBarHeight() {
-  const header = document.querySelector('header');
-  const infoBar = document.querySelector('.info-bar');
+export function initInfoBarHeight(): void {
+  const header = document.querySelector<HTMLElement>('header');
+  const infoBar = document.querySelector<HTMLDivElement>('.info-bar');
 
   if (!header || !infoBar || !('ResizeObserver' in window)) return;
 
