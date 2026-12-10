@@ -1,9 +1,15 @@
-import { getBakeryNow, getOpenStatus, isBakeryOpen } from './helpers.js';
+import {
+  getBakeryNow,
+  getOpenStatus,
+  isBakeryOpen,
+  type BakeryNow,
+} from './helpers';
 
 const REFRESH_MS = 60 * 1000;
 
-export function initHeroStatus(onTick) {
-  const statusEls = document.querySelectorAll('[data-open-status]');
+export function initHeroStatus(onTick?: (now: BakeryNow) => void): void {
+  const statusEls =
+    document.querySelectorAll<HTMLElement>('[data-open-status]');
   if (!statusEls.length && typeof onTick !== 'function') return;
 
   const refresh = () => {
@@ -28,13 +34,15 @@ export function initHeroStatus(onTick) {
   };
 
   let isActive = false;
-  let timerId = null;
+  let timerId: ReturnType<typeof setInterval> | null = null;
 
   const stop = () => {
     if (!isActive) return;
     isActive = false;
-    clearInterval(timerId);
-    timerId = null;
+    if (timerId !== null) {
+      clearInterval(timerId);
+      timerId = null;
+    }
   };
 
   const start = () => {
@@ -57,7 +65,7 @@ export function initHeroStatus(onTick) {
     document.removeEventListener('visibilitychange', onVisibilityChange);
   };
 
-  const onPageShow = (event) => {
+  const onPageShow = (event: PageTransitionEvent) => {
     if (!event.persisted) return;
     document.removeEventListener('visibilitychange', onVisibilityChange);
     document.addEventListener('visibilitychange', onVisibilityChange);

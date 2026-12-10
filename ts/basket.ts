@@ -1,16 +1,108 @@
-import { bakeDays } from './data.js';
+import { bakeDays } from './data';
 import {
   createAccessiblePrice,
   createStepperIcon,
   findBakeItem,
   formatDayList,
-} from './helpers.js';
+  getItemPrice,
+  isItemAvailableOnDay,
+  type PriceVariant,
+} from './helpers';
+import type { BakeDay, BakeItem } from './types';
+import type { BasketChangeMeta } from './today';
 
 const DEFAULT_MIN = 1;
 const DEFAULT_MAX = 10;
 const STORAGE_KEY = 'corner-loaf-basket-v1';
 
-function savePersistedItems(items) {
+export interface BasketEntry {
+  key: string;
+  product: BakeItem;
+  variant: PriceVariant;
+  qty: number;
+}
+
+export interface BasketAddResult {
+  added: boolean;
+  incremented: boolean;
+  capped: boolean;
+  alreadyAtMax: boolean;
+  qty: number;
+}
+
+export interface FullBasketStore {
+  readonly min: number;
+  readonly max: number;
+  readonly size: number;
+  has(keyOrName: string): boolean;
+  getQty(keyOrName: string): number;
+  getEntries(): BasketEntry[];
+  getTotalCount(): number;
+  getTotalPrice(): number;
+  getCommonBakeDays(): BakeDay[];
+  add(
+    nameOrKey: string,
+    qtyToAdd?: number,
+    meta?: { source?: string; day?: string | null; variant?: PriceVariant }
+  ): BasketAddResult;
+  increment(keyOrName: string, meta?: { source?: string }): BasketAddResult;
+  decrement(
+    keyOrName: string,
+    options?: { removeAtMin?: boolean; source?: string }
+  ): number;
+  remove(keyOrName: string, meta?: { source?: string }): boolean;
+  clear(meta?: { source?: string }): void;
+  reconcileAllowed(
+    allowedNames: Iterable<string>,
+    meta?: { source?: string }
+  ): string[];
+  subscribe(listener: (meta?: BasketChangeMeta) => void): () => void;
+}
+
+export function makeBasketKey(name: string, variant: PriceVariant): string {
+  return variant === 'single' ? name : `${name}::${variant}`;
+}
+
+export function parseBasketKey(keyOrName: string): {
+  name: string;
+  variant: PriceVariant | null;
+} {
+  const sepIndex = keyOrName.indexOf('::');
+  if (sepIndex === -1) {
+    return { name: keyOrName, variant: null };
+  }
+  const name = keyOrName.slice(0, sepIndex);
+  const rawVariant = keyOrName.slice(sepIndex + 2);
+  if (rawVariant === 'slice' || rawVariant === 'loaf') {
+    return { name, variant: rawVariant };
+  }
+  return { name, variant: null };
+}
+
+function resolveVariant(
+  product: BakeItem,
+  requested?: PriceVariant | null
+): PriceVariant {
+  if (product.pricing.kind === 'single') return 'single';
+  return requested === 'loaf' ? 'loaf' : 'slice';
+}
+
+export function formatVariantLabel(
+  product: BakeItem,
+  variant: PriceVariant
+): string {
+  if (product.pricing.kind === 'single') return product.name;
+  return `${product.name} (${variant === 'loaf' ? 'Whole loaf' : 'Slice'})`;
+}
+
+function getUnitLabel(product: BakeItem, variant: PriceVariant): string {
+  if (product.pricing.kind === 'single') {
+    return product.pricing.unitLabel ?? '';
+  }
+  return variant === 'loaf' ? 'loaf' : 'slice';
+}
+
+function savePersistedItems(items: Map<string, number>): void {
   try {
     if (items.size === 0) {
       window.sessionStorage.removeItem(STORAGE_KEY);
@@ -25,14 +117,20 @@ function savePersistedItems(items) {
   }
 }
 
-function loadPersistedItems({ min, max }) {
-  const restored = new Map();
+function loadPersistedItems({
+  min,
+  max,
+}: {
+  min: number;
+  max: number;
+}): Map<string, number> {
+  const restored = new Map<string, number>();
   let hadInvalid = false;
 
   try {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return restored;
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
       window.sessionStorage.removeItem(STORAGE_KEY);
       return restored;
@@ -43,10 +141,9 @@ function loadPersistedItems({ min, max }) {
         hadInvalid = true;
         return;
       }
-      const [name, rawQty] = entry;
+      const [rawKey, rawQty] = entry as [unknown, unknown];
       if (
-        typeof name !== 'string' ||
-        !findBakeItem(name) ||
+        typeof rawKey !== 'string' ||
         typeof rawQty !== 'number' ||
         !Number.isInteger(rawQty) ||
         rawQty < min
@@ -54,9 +151,21 @@ function loadPersistedItems({ min, max }) {
         hadInvalid = true;
         return;
       }
+
+      const { name, variant } = parseBasketKey(rawKey);
+      const product = findBakeItem(name);
+      if (!product) {
+        hadInvalid = true;
+        return;
+      }
+
+      const resolvedKey = makeBasketKey(
+        product.name,
+        resolveVariant(product, variant)
+      );
       const clamped = Math.min(max, rawQty);
-      if (clamped !== rawQty) hadInvalid = true;
-      restored.set(name, clamped);
+      if (clamped !== rawQty || resolvedKey !== rawKey) hadInvalid = true;
+      restored.set(resolvedKey, clamped);
     });
 
     if (hadInvalid) {
@@ -68,24 +177,32 @@ function loadPersistedItems({ min, max }) {
   return restored;
 }
 
-function formatScheduleHint(product) {
-  if (product.days.length === bakeDays.length) {
-    return 'Baked Mon–Sat';
+function formatScheduleHint(product: BakeItem): string {
+  switch (product.schedule.kind) {
+    case 'daily':
+      return 'Baked Mon–Sat';
+    case 'specific-days':
+      return product.schedule.days.length === 1
+        ? `${product.schedule.days[0]}s only`
+        : `Baked: ${formatDayList(product.schedule.days)}`;
+    case 'seasonal': {
+      const daysText =
+        product.schedule.days === 'daily'
+          ? 'Mon–Sat'
+          : formatDayList(product.schedule.days);
+      return `${product.schedule.season} (${daysText})`;
+    }
   }
-  if (product.days.length === 1) {
-    return `${product.days[0]}s only`;
-  }
-  return `Baked: ${formatDayList(product.days)}`;
 }
 
 export function createBasketStore({
   min = DEFAULT_MIN,
   max = DEFAULT_MAX,
-} = {}) {
+}: { min?: number; max?: number } = {}): FullBasketStore {
   const items = loadPersistedItems({ min, max });
-  const listeners = new Set();
+  const listeners = new Set<(meta?: BasketChangeMeta) => void>();
 
-  const notify = (meta = {}) => {
+  const notify = (meta: BasketChangeMeta = {}) => {
     savePersistedItems(items);
     listeners.forEach((listener) => {
       try {
@@ -96,18 +213,36 @@ export function createBasketStore({
     });
   };
 
-  const getQty = (name) => items.get(name) ?? 0;
+  const getQty = (keyOrName: string): number => {
+    if (items.has(keyOrName)) return items.get(keyOrName) ?? 0;
 
-  const getEntries = () => {
-    const entries = [];
-    items.forEach((qty, name) => {
+    let total = 0;
+    items.forEach((qty, key) => {
+      if (parseBasketKey(key).name === keyOrName) {
+        total += qty;
+      }
+    });
+    return total;
+  };
+
+  const getEntries = (): BasketEntry[] => {
+    const entries: BasketEntry[] = [];
+    items.forEach((qty, key) => {
+      const { name, variant } = parseBasketKey(key);
       const product = findBakeItem(name);
-      if (product) entries.push({ product, qty });
+      if (product) {
+        entries.push({
+          key,
+          product,
+          variant: resolveVariant(product, variant),
+          qty,
+        });
+      }
     });
     return entries;
   };
 
-  const getTotalCount = () => {
+  const getTotalCount = (): number => {
     let total = 0;
     items.forEach((qty) => {
       total += qty;
@@ -115,22 +250,28 @@ export function createBasketStore({
     return total;
   };
 
-  const getTotalPrice = () =>
+  const getTotalPrice = (): number =>
     getEntries().reduce(
-      (sum, { product, qty }) => sum + product.price * qty,
+      (sum, { product, variant, qty }) =>
+        sum + getItemPrice(product, variant) * qty,
       0
     );
 
-  const getCommonBakeDays = () => {
+  const getCommonBakeDays = (): BakeDay[] => {
     const entries = getEntries();
     if (entries.length === 0) return [...bakeDays];
     return bakeDays.filter((day) =>
-      entries.every(({ product }) => product.days.includes(day))
+      entries.every(({ product }) => isItemAvailableOnDay(product, day))
     );
   };
 
-  const add = (name, qtyToAdd = 1, meta = {}) => {
-    const product = findBakeItem(name);
+  const add = (
+    nameOrKey: string,
+    qtyToAdd = 1,
+    meta: { source?: string; day?: string | null; variant?: PriceVariant } = {}
+  ): BasketAddResult => {
+    const parsed = parseBasketKey(nameOrKey);
+    const product = findBakeItem(parsed.name);
     if (!product) {
       return {
         added: false,
@@ -141,7 +282,10 @@ export function createBasketStore({
       };
     }
 
-    const existing = getQty(name);
+    const variant = resolveVariant(product, meta.variant ?? parsed.variant);
+    const key = makeBasketKey(product.name, variant);
+    const existing = items.get(key) ?? 0;
+
     if (existing >= max) {
       return {
         added: false,
@@ -154,8 +298,8 @@ export function createBasketStore({
 
     const step = Math.max(1, Math.trunc(Number(qtyToAdd) || 1));
     const nextQty = Math.min(max, existing + step);
-    items.set(name, nextQty);
-    notify({ type: 'add', itemName: name, ...meta });
+    items.set(key, nextQty);
+    notify({ type: 'add', itemName: product.name, ...meta });
 
     return {
       added: true,
@@ -166,15 +310,26 @@ export function createBasketStore({
     };
   };
 
-  const increment = (name, meta = {}) => add(name, 1, meta);
+  const increment = (
+    keyOrName: string,
+    meta: { source?: string } = {}
+  ): BasketAddResult => add(keyOrName, 1, meta);
 
-  const decrement = (name, { removeAtMin = false, ...meta } = {}) => {
-    if (!items.has(name)) return 0;
-    const current = items.get(name);
+  const decrement = (
+    keyOrName: string,
+    {
+      removeAtMin = false,
+      ...meta
+    }: { removeAtMin?: boolean; source?: string } = {}
+  ): number => {
+    const current = items.get(keyOrName);
+    if (current === undefined) return 0;
+
+    const { name } = parseBasketKey(keyOrName);
 
     if (current <= min) {
       if (removeAtMin) {
-        items.delete(name);
+        items.delete(keyOrName);
         notify({ type: 'remove', itemName: name, ...meta });
         return 0;
       }
@@ -182,32 +337,40 @@ export function createBasketStore({
     }
 
     const nextQty = current - 1;
-    items.set(name, nextQty);
+    items.set(keyOrName, nextQty);
     notify({ type: 'update', itemName: name, ...meta });
     return nextQty;
   };
 
-  const remove = (name, meta = {}) => {
-    if (!items.has(name)) return false;
-    items.delete(name);
+  const remove = (
+    keyOrName: string,
+    meta: { source?: string } = {}
+  ): boolean => {
+    if (!items.has(keyOrName)) return false;
+    const { name } = parseBasketKey(keyOrName);
+    items.delete(keyOrName);
     notify({ type: 'remove', itemName: name, ...meta });
     return true;
   };
 
-  const clear = (meta = {}) => {
+  const clear = (meta: { source?: string } = {}): void => {
     if (items.size === 0) return;
     items.clear();
     notify({ type: 'clear', ...meta });
   };
 
-  const reconcileAllowed = (allowedNames, meta = {}) => {
+  const reconcileAllowed = (
+    allowedNames: Iterable<string>,
+    meta: { source?: string } = {}
+  ): string[] => {
     const allowedSet = new Set(allowedNames);
-    const removed = [];
+    const removed: string[] = [];
 
-    Array.from(items.keys()).forEach((name) => {
+    Array.from(items.keys()).forEach((key) => {
+      const { name } = parseBasketKey(key);
       if (!allowedSet.has(name)) {
-        items.delete(name);
-        removed.push(name);
+        items.delete(key);
+        if (!removed.includes(name)) removed.push(name);
       }
     });
 
@@ -218,9 +381,13 @@ export function createBasketStore({
     return removed;
   };
 
-  const subscribe = (listener) => {
+  const subscribe = (
+    listener: (meta?: BasketChangeMeta) => void
+  ): (() => void) => {
     listeners.add(listener);
-    return () => listeners.delete(listener);
+    return () => {
+      listeners.delete(listener);
+    };
   };
 
   return {
@@ -241,16 +408,24 @@ export function createBasketStore({
     get size() {
       return items.size;
     },
-    has(name) {
-      return items.has(name);
+    has(keyOrName: string) {
+      return items.has(keyOrName);
     },
   };
 }
 
-function createDrawerItem(product, qty, { min, max }) {
+function createDrawerItem(
+  entry: BasketEntry,
+  { min, max }: { min: number; max: number }
+): HTMLLIElement {
+  const { key, product, variant, qty } = entry;
+  const displayName = formatVariantLabel(product, variant);
+  const unitPrice = getItemPrice(product, variant);
+  const unitLabel = getUnitLabel(product, variant);
+
   const row = document.createElement('li');
   row.className = 'basket-drawer-item';
-  row.dataset.drawerItem = product.name;
+  row.dataset.drawerItem = key;
 
   const thumb = document.createElement('img');
   thumb.className = 'basket-drawer-thumb';
@@ -267,9 +442,9 @@ function createDrawerItem(product, qty, { min, max }) {
 
   const title = document.createElement('span');
   title.className = 'basket-drawer-item-name';
-  title.textContent = product.name;
+  title.textContent = displayName;
 
-  const subtotal = createAccessiblePrice(product.price * qty, {
+  const subtotal = createAccessiblePrice(unitPrice * qty, {
     className: 'basket-drawer-item-subtotal',
   });
 
@@ -278,7 +453,7 @@ function createDrawerItem(product, qty, { min, max }) {
   const meta = document.createElement('p');
   meta.className = 'basket-drawer-item-meta';
   meta.append(
-    createAccessiblePrice(product.price, { unit: product.priceUnit }),
+    createAccessiblePrice(unitPrice, { unit: unitLabel }),
     ` · ${formatScheduleHint(product)}`
   );
 
@@ -292,8 +467,8 @@ function createDrawerItem(product, qty, { min, max }) {
   decBtn.type = 'button';
   decBtn.className = 'order-basket-step-btn';
   decBtn.dataset.drawerAction = 'decrement';
-  decBtn.dataset.itemName = product.name;
-  decBtn.setAttribute('aria-label', `Decrease quantity of ${product.name}`);
+  decBtn.dataset.itemName = key;
+  decBtn.setAttribute('aria-label', `Decrease quantity of ${displayName}`);
   decBtn.appendChild(createStepperIcon('minus'));
   decBtn.disabled = qty <= min;
 
@@ -305,8 +480,8 @@ function createDrawerItem(product, qty, { min, max }) {
   incBtn.type = 'button';
   incBtn.className = 'order-basket-step-btn';
   incBtn.dataset.drawerAction = 'increment';
-  incBtn.dataset.itemName = product.name;
-  incBtn.setAttribute('aria-label', `Increase quantity of ${product.name}`);
+  incBtn.dataset.itemName = key;
+  incBtn.setAttribute('aria-label', `Increase quantity of ${displayName}`);
   incBtn.appendChild(createStepperIcon('plus'));
   incBtn.disabled = qty >= max;
 
@@ -316,8 +491,8 @@ function createDrawerItem(product, qty, { min, max }) {
   removeBtn.type = 'button';
   removeBtn.className = 'order-basket-remove';
   removeBtn.dataset.drawerAction = 'remove';
-  removeBtn.dataset.itemName = product.name;
-  removeBtn.setAttribute('aria-label', `Remove ${product.name} from basket`);
+  removeBtn.dataset.itemName = key;
+  removeBtn.setAttribute('aria-label', `Remove ${displayName} from basket`);
   removeBtn.textContent = 'Remove';
 
   controls.append(stepper, removeBtn);
@@ -333,7 +508,15 @@ export function initBasketDrawer({
   store,
   onProceedToOrder,
   onBrowseMenu,
-} = {}) {
+}: {
+  store?: FullBasketStore;
+  onProceedToOrder?: () => void;
+  onBrowseMenu?: () => void;
+} = {}): {
+  open: (returnFocusEl?: Element | null) => void;
+  close: (options?: { restoreFocus?: boolean }) => void;
+  announce: (message: string) => void;
+} | null {
   const trigger = document.getElementById('basket-trigger');
   const countBadge = document.getElementById('basket-count');
   const backdrop = document.getElementById('basket-backdrop');
@@ -363,9 +546,9 @@ export function initBasketDrawer({
   }
 
   let isOpen = false;
-  let lastFocusedBeforeOpen = null;
+  let lastFocusedBeforeOpen: Element | null = null;
 
-  const announce = (message) => {
+  const announce = (message: string) => {
     if (!liveStatus) return;
     liveStatus.textContent = '';
     requestAnimationFrame(() => {
@@ -374,7 +557,7 @@ export function initBasketDrawer({
   };
 
   const renderTrigger = () => {
-    const count = store.getTotalCount();
+    const count = store.size;
     countBadge.textContent = String(count);
     trigger.dataset.hasItems = String(count > 0);
     trigger.setAttribute(
@@ -427,9 +610,9 @@ export function initBasketDrawer({
 
     const list = document.createElement('ul');
     list.className = 'basket-drawer-list';
-    entries.forEach(({ product, qty }) => {
+    entries.forEach((entry) => {
       list.appendChild(
-        createDrawerItem(product, qty, { min: store.min, max: store.max })
+        createDrawerItem(entry, { min: store.min, max: store.max })
       );
     });
     fragment.appendChild(list);
@@ -452,7 +635,7 @@ export function initBasketDrawer({
     renderDrawer();
   };
 
-  const open = (returnFocusEl = document.activeElement) => {
+  const open = (returnFocusEl: Element | null = document.activeElement) => {
     if (isOpen) return;
     isOpen = true;
     lastFocusedBeforeOpen = returnFocusEl;
@@ -468,7 +651,7 @@ export function initBasketDrawer({
     closeBtn.focus();
   };
 
-  const close = ({ restoreFocus = true } = {}) => {
+  const close = ({ restoreFocus = true }: { restoreFocus?: boolean } = {}) => {
     if (!isOpen) return;
     isOpen = false;
     backdrop.classList.remove('is-open');
@@ -504,7 +687,7 @@ export function initBasketDrawer({
 
     if (event.key === 'Tab') {
       const focusables = Array.from(
-        drawer.querySelectorAll(FOCUSABLE_SELECTOR)
+        drawer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
       ).filter((el) => el.offsetParent !== null);
       if (focusables.length === 0) return;
 
@@ -513,7 +696,7 @@ export function initBasketDrawer({
 
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
-        last.focus();
+        last?.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
         first.focus();
@@ -522,7 +705,8 @@ export function initBasketDrawer({
   });
 
   content.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-drawer-action]');
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLElement>('[data-drawer-action]');
     if (!button) return;
 
     const action = button.dataset.drawerAction;
@@ -532,32 +716,36 @@ export function initBasketDrawer({
       return;
     }
 
-    const itemName = button.dataset.itemName;
-    if (!itemName) return;
+    const itemKey = button.dataset.itemName;
+    if (!itemKey) return;
+
+    const { name } = parseBasketKey(itemKey);
 
     if (action === 'increment') {
-      const result = store.increment(itemName, { source: 'drawer' });
-      announce(`${itemName}: ${result.qty}`);
+      const result = store.increment(itemKey, { source: 'drawer' });
+      announce(`${name}: ${result.qty}`);
       const targetAction = result.qty >= store.max ? 'decrement' : 'increment';
       drawer
-        .querySelector(
-          `[data-drawer-action="${targetAction}"][data-item-name="${CSS.escape(itemName)}"]`
+        .querySelector<HTMLElement>(
+          `[data-drawer-action="${targetAction}"][data-item-name="${CSS.escape(itemKey)}"]`
         )
         ?.focus();
     } else if (action === 'decrement') {
-      const nextQty = store.decrement(itemName, { source: 'drawer' });
-      announce(`${itemName}: ${nextQty}`);
+      const nextQty = store.decrement(itemKey, { source: 'drawer' });
+      announce(`${name}: ${nextQty}`);
       const targetAction = nextQty <= store.min ? 'increment' : 'decrement';
       drawer
-        .querySelector(
-          `[data-drawer-action="${targetAction}"][data-item-name="${CSS.escape(itemName)}"]`
+        .querySelector<HTMLElement>(
+          `[data-drawer-action="${targetAction}"][data-item-name="${CSS.escape(itemKey)}"]`
         )
         ?.focus();
     } else if (action === 'remove') {
-      store.remove(itemName, { source: 'drawer' });
-      announce(`Removed ${itemName} from basket.`);
-      const nextRemove = drawer.querySelector('[data-drawer-action="remove"]');
-      (nextRemove || closeBtn).focus();
+      store.remove(itemKey, { source: 'drawer' });
+      announce(`Removed ${name} from basket.`);
+      const nextRemove = drawer.querySelector<HTMLElement>(
+        '[data-drawer-action="remove"]'
+      );
+      (nextRemove ?? closeBtn).focus();
     }
   });
 

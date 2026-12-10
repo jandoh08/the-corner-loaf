@@ -1,25 +1,25 @@
-import { createBasketStore, initBasketDrawer } from './basket.js';
-import { initContactForm, renderOpeningHours } from './contact.js';
-import { initHeroStatus } from './hero.js';
-import { initInfoBarHeight } from './info-bar.js';
-import { initActiveNav } from './nav.js';
-import { initOrderForm } from './order.js';
-import { initBakes } from './today.js';
+import { createBasketStore, initBasketDrawer } from './basket';
+import { initContactForm, renderOpeningHours } from './contact';
+import { initHeroStatus } from './hero';
+import { initInfoBarHeight } from './info-bar';
+import { initActiveNav } from './nav';
+import { initOrderForm } from './order';
+import { initBakes } from './today';
 
-function initSafely(initializer, name) {
+function initSafely<T>(initializer: () => T, name: string): T | null {
   try {
     return initializer();
   } catch (error) {
     if (import.meta.env.DEV) {
+      // eslint-disable-next-line no-console
       console.error(`[init] ${name} failed`, error);
     }
     return null;
   }
 }
 
-const basketStore = initSafely(() => createBasketStore(), 'basket store');
-
-let basketDrawer = null;
+const basketStore =
+  initSafely(() => createBasketStore(), 'basket store') ?? undefined;
 
 const orderController = initSafely(
   () =>
@@ -30,7 +30,7 @@ const orderController = initSafely(
   'order form'
 );
 
-basketDrawer = initSafely(
+const basketDrawer = initSafely(
   () =>
     initBasketDrawer({
       store: basketStore,

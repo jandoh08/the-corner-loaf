@@ -6,9 +6,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
     "lint:js": "eslint . --max-warnings 0",
     "lint:css": "stylelint \"css/**/*.css\"",
-    "lint": "npm run lint:js && npm run lint:css",
+    "lint": "npm run typecheck && npm run lint:js && npm run lint:css",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky"
@@ -35,16 +36,18 @@
     "prettier": "^3.10.1",
     "stylelint": "^18.1.0",
     "stylelint-config-standard": "^41.1.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
     "vite": "^8.3.8"
   },
   "private": true,
   "lint-staged": {
-    "*.js": [
-      "eslint --fix",
+    "*.{js,ts}": [
+      "eslint --fix --max-warnings 0",
       "prettier --write"
     ],
     "css/**/*.css": [
-      "stylelint",
+      "stylelint --fix",
       "prettier --write"
     ],
     "*.{html,json,md,yml,yaml}": [
