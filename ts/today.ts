@@ -1,4 +1,5 @@
 import {
+  type Allergen,
   type BakeItem,
   type Weekday,
   ALL_BAKES,
@@ -52,6 +53,22 @@ interface BakesElements {
   status: HTMLElement | null;
   noteMessage: HTMLElement | null;
   statusSpoken: HTMLElement | null;
+}
+
+function getAvailableAllergens(): Allergen[] {
+  return Array.from(new Set(bakeItems.flatMap((item) => item.allergens)));
+}
+
+function createEmptyMenuItem(message: string): HTMLLIElement {
+  const item = document.createElement('li');
+  item.className = 'today-empty-item';
+
+  const text = document.createElement('p');
+  text.className = 'today-empty';
+  text.textContent = message;
+  item.appendChild(text);
+
+  return item;
 }
 
 interface BasketSelection {
@@ -339,8 +356,9 @@ function renderDay(
   elements: BakesElements,
   basketStore: BasketStore | null | undefined,
   pendingSelections: Map<string, number>,
-  addedFeedback: Map<string, number>
-): void {
+  addedFeedback: Map<string, number>,
+  excludedAllergens: ReadonlySet<Allergen>
+): number {
   const isAll = day === ALL_BAKES;
 
   if (elements.label) {
@@ -368,23 +386,41 @@ function renderDay(
   if (items.length === 0) {
     const nextDay =
       day === ALL_BAKES || day === 'Sunday' ? null : getNextBakeDay(day);
-    const empty = document.createElement('p');
-    empty.className = 'today-empty';
-
     if (isAll) {
-      empty.textContent = 'No bakes are scheduled this week.';
+      elements.products.replaceChildren(
+        createEmptyMenuItem('No bakes are scheduled this week.')
+      );
     } else if (nextDay) {
-      empty.textContent = `Nothing is scheduled for ${day}. The next bakes are on ${nextDay}.`;
+      elements.products.replaceChildren(
+        createEmptyMenuItem(
+          `Nothing is scheduled for ${day}. The next bakes are on ${nextDay}.`
+        )
+      );
     } else {
-      empty.textContent = `Nothing is scheduled for ${day}.`;
+      elements.products.replaceChildren(
+        createEmptyMenuItem(`Nothing is scheduled for ${day}.`)
+      );
     }
 
-    elements.products.replaceChildren(empty);
-    return;
+    return 0;
+  }
+
+  const visibleItems = items.filter(
+    (product) =>
+      !product.allergens.some((allergen) => excludedAllergens.has(allergen))
+  );
+
+  if (visibleItems.length === 0) {
+    elements.products.replaceChildren(
+      createEmptyMenuItem(
+        'No bakes match your selected allergen filters. Adjust your filters to see more.'
+      )
+    );
+    return 0;
   }
 
   elements.products.replaceChildren(
-    ...items.map((product) =>
+    ...visibleItems.map((product) =>
       createProductCard(product, {
         day,
         today,
@@ -395,15 +431,26 @@ function renderDay(
       })
     )
   );
+
+  return visibleItems.length;
 }
 
-function describeDay(day: MenuDay, today: Weekday, itemCount: number): string {
-  if (itemCount === 0) return `${day}: nothing scheduled`;
+function describeDay(
+  day: MenuDay,
+  today: Weekday,
+  itemCount: number,
+  hasAllergenFilters: boolean
+): string {
+  if (itemCount === 0) {
+    return hasAllergenFilters
+      ? `${day}: no bakes match your allergen filters`
+      : `${day}: nothing scheduled`;
+  }
 
   const countStr = `${itemCount} ${itemCount === 1 ? 'bake' : 'bakes'}`;
   const label = day === ALL_BAKES ? 'All bakes' : day;
 
-  return `${label}${day === today ? ' (today)' : ''}: ${countStr}`;
+  return `${label}${day === today ? ' (today)' : ''}: ${countStr}${hasAllergenFilters ? ' after allergen filters' : ''}`;
 }
 
 function updateTodayMarker(
@@ -433,6 +480,60 @@ export function initBakes({
     noteMessage: document.getElementById('bakes-note-message'),
     statusSpoken: document.getElementById('bakes-note-spoken'),
   };
+
+  const allergenFilter =
+    document.querySelector<HTMLDetailsElement>('#allergen-filter');
+  const allergenFilterCount = allergenFilter?.querySelector<HTMLElement>(
+    '#allergen-filter-count'
+  );
+  const allergenFilterTrigger =
+    allergenFilter?.querySelector<HTMLElement>('summary');
+  const excludedAllergens = new Set<Allergen>();
+  const availableAllergens = getAvailableAllergens();
+
+  if (allergenFilter) {
+    const options = allergenFilter.querySelector<HTMLElement>(
+      '#allergen-filter-options'
+    );
+    if (options) {
+      options.replaceChildren(
+        ...availableAllergens.map((allergen) => {
+          const label = document.createElement('label');
+          label.className = 'allergen-filter-option';
+
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.value = allergen;
+          input.dataset.allergen = allergen;
+
+          const text = document.createElement('span');
+          text.textContent = allergen;
+
+          label.append(input, text);
+          return label;
+        })
+      );
+      allergenFilter.hidden = availableAllergens.length === 0;
+    }
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !allergenFilter?.open) return;
+    allergenFilter.open = false;
+    allergenFilterTrigger?.focus();
+  });
+
+  document.addEventListener('click', (event) => {
+    if (
+      !allergenFilter?.open ||
+      !(event.target instanceof Node) ||
+      allergenFilter.contains(event.target)
+    ) {
+      return;
+    }
+
+    allergenFilter.open = false;
+  });
 
   document.getElementById('today-loading')?.remove();
 
@@ -476,13 +577,18 @@ export function initBakes({
     );
   };
 
-  const showDay = (day: MenuDay): number => {
+  const showDay = (
+    day: MenuDay,
+    { preservePending = false }: { preservePending?: boolean } = {}
+  ): number => {
     selectedDay = day;
-    pendingSelections.clear();
-    clearAddedFeedback();
+    if (!preservePending) {
+      pendingSelections.clear();
+      clearAddedFeedback();
+    }
     const items = getDayItems(day);
 
-    renderDay(
+    const visibleItemCount = renderDay(
       day,
       today,
       todayAvailable,
@@ -490,11 +596,12 @@ export function initBakes({
       elements,
       basketStore,
       pendingSelections,
-      addedFeedback
+      addedFeedback,
+      excludedAllergens
     );
     updateTodayMarker(elements.pills, day, today);
 
-    return items.length;
+    return visibleItemCount;
   };
 
   const syncCardControl = (itemName: string): void => {
@@ -718,7 +825,12 @@ export function initBakes({
     const itemCount = showDay(day);
 
     if (elements.status) {
-      elements.status.textContent = describeDay(selectedDay, today, itemCount);
+      elements.status.textContent = describeDay(
+        selectedDay,
+        today,
+        itemCount,
+        excludedAllergens.size > 0
+      );
     }
 
     showingDefaultNote = false;
@@ -896,6 +1008,36 @@ export function initBakes({
           `[data-basket-added="${CSS.escape(itemName)}"]`
         )
         ?.focus();
+    }
+  });
+
+  allergenFilter?.addEventListener('change', (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
+    const allergen = availableAllergens.find(
+      (candidate) => candidate === input.value
+    );
+    if (!allergen) return;
+
+    if (input.checked) {
+      excludedAllergens.add(allergen);
+    } else {
+      excludedAllergens.delete(allergen);
+    }
+
+    if (allergenFilterCount) {
+      allergenFilterCount.textContent = String(excludedAllergens.size);
+      allergenFilterCount.hidden = excludedAllergens.size === 0;
+    }
+
+    const itemCount = showDay(selectedDay, { preservePending: true });
+    if (elements.status) {
+      elements.status.textContent = describeDay(
+        selectedDay,
+        today,
+        itemCount,
+        excludedAllergens.size > 0
+      );
     }
   });
 
