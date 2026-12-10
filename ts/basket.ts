@@ -1,4 +1,10 @@
-import { bakeDays, getBakeDays, getBakeItemPrice } from './data.js';
+import {
+  type BakeDay,
+  type BakeItem,
+  bakeDays,
+  getBakeDays,
+  getBakeItemPrice,
+} from './data.js';
 import {
   createAccessiblePrice,
   createStepperIcon,
@@ -10,7 +16,90 @@ const DEFAULT_MIN = 1;
 const DEFAULT_MAX = 10;
 const STORAGE_KEY = 'corner-loaf-basket-v1';
 
-function savePersistedItems(items) {
+export type BasketMeta = Record<string, unknown>;
+
+export interface BasketEntry {
+  product: BakeItem;
+  qty: number;
+}
+
+export type AddResult =
+  | {
+      added: false;
+      incremented: false;
+      capped: false;
+      alreadyAtMax: false;
+      qty: 0;
+    }
+  | {
+      added: false;
+      incremented: false;
+      capped: true;
+      alreadyAtMax: true;
+      qty: number;
+    }
+  | {
+      added: true;
+      incremented: boolean;
+      capped: boolean;
+      alreadyAtMax: false;
+      qty: number;
+    };
+
+export interface BasketStore {
+  readonly min: number;
+  readonly max: number;
+  readonly size: number;
+  add(name: string, qtyToAdd?: number, meta?: BasketMeta): AddResult;
+  increment(name: string, meta?: BasketMeta): AddResult;
+  decrement(
+    name: string,
+    options?: BasketMeta & { removeAtMin?: boolean }
+  ): number;
+  remove(name: string, meta?: BasketMeta): boolean;
+  clear(meta?: BasketMeta): void;
+  getQty(name: string): number;
+  getEntries(): BasketEntry[];
+  getTotalCount(): number;
+  getTotalPrice(): number;
+  getCommonBakeDays(): BakeDay[];
+  reconcileAllowed(allowedNames: Iterable<string>, meta?: BasketMeta): string[];
+  subscribe(listener: (meta: BasketMeta) => void): () => void;
+  has(name: string): boolean;
+}
+
+interface CreateBasketStoreOptions {
+  min?: number;
+  max?: number;
+}
+
+interface QuantityBounds {
+  min: number;
+  max: number;
+}
+
+interface BasketDrawerOptions {
+  store?: BasketStore | null;
+  onProceedToOrder?: () => void;
+  onBrowseMenu?: () => void;
+}
+
+export interface BasketDrawerController {
+  open(returnFocusEl?: Element | null): void;
+  close(options?: { restoreFocus?: boolean }): void;
+  announce(message: string): void;
+}
+
+function isStoredEntry(entry: unknown): entry is [string, number] {
+  return (
+    Array.isArray(entry) &&
+    entry.length === 2 &&
+    typeof entry[0] === 'string' &&
+    typeof entry[1] === 'number'
+  );
+}
+
+function savePersistedItems(items: ReadonlyMap<string, number>): void {
   try {
     if (items.size === 0) {
       window.sessionStorage.removeItem(STORAGE_KEY);
@@ -25,21 +114,21 @@ function savePersistedItems(items) {
   }
 }
 
-function loadPersistedItems({ min, max }) {
+function loadPersistedItems({ min, max }: QuantityBounds): Map<string, number> {
   const restored = new Map();
   let hadInvalid = false;
 
   try {
     const raw = window.sessionStorage.getItem(STORAGE_KEY);
     if (!raw) return restored;
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
       window.sessionStorage.removeItem(STORAGE_KEY);
       return restored;
     }
 
-    parsed.forEach((entry) => {
-      if (!Array.isArray(entry) || entry.length !== 2) {
+    parsed.forEach((entry: unknown) => {
+      if (!isStoredEntry(entry)) {
         hadInvalid = true;
         return;
       }
@@ -68,7 +157,7 @@ function loadPersistedItems({ min, max }) {
   return restored;
 }
 
-function formatScheduleHint(product) {
+function formatScheduleHint(product: BakeItem): string {
   const days = getBakeDays(product);
   if (days.length === bakeDays.length) {
     return 'Baked Mon–Sat';
@@ -82,11 +171,11 @@ function formatScheduleHint(product) {
 export function createBasketStore({
   min = DEFAULT_MIN,
   max = DEFAULT_MAX,
-} = {}) {
+}: CreateBasketStoreOptions = {}): BasketStore {
   const items = loadPersistedItems({ min, max });
-  const listeners = new Set();
+  const listeners = new Set<(meta: BasketMeta) => void>();
 
-  const notify = (meta = {}) => {
+  const notify = (meta: BasketMeta = {}) => {
     savePersistedItems(items);
     listeners.forEach((listener) => {
       try {
@@ -97,10 +186,10 @@ export function createBasketStore({
     });
   };
 
-  const getQty = (name) => items.get(name) ?? 0;
+  const getQty = (name: string): number => items.get(name) ?? 0;
 
-  const getEntries = () => {
-    const entries = [];
+  const getEntries = (): BasketEntry[] => {
+    const entries: BasketEntry[] = [];
     items.forEach((qty, name) => {
       const product = findBakeItem(name);
       if (product) entries.push({ product, qty });
@@ -108,7 +197,7 @@ export function createBasketStore({
     return entries;
   };
 
-  const getTotalCount = () => {
+  const getTotalCount = (): number => {
     let total = 0;
     items.forEach((qty) => {
       total += qty;
@@ -116,13 +205,13 @@ export function createBasketStore({
     return total;
   };
 
-  const getTotalPrice = () =>
+  const getTotalPrice = (): number =>
     getEntries().reduce(
       (sum, { product, qty }) => sum + getBakeItemPrice(product).amount * qty,
       0
     );
 
-  const getCommonBakeDays = () => {
+  const getCommonBakeDays = (): BakeDay[] => {
     const entries = getEntries();
     if (entries.length === 0) return [...bakeDays];
     return bakeDays.filter((day) =>
@@ -130,7 +219,11 @@ export function createBasketStore({
     );
   };
 
-  const add = (name, qtyToAdd = 1, meta = {}) => {
+  const add = (
+    name: string,
+    qtyToAdd = 1,
+    meta: BasketMeta = {}
+  ): AddResult => {
     const product = findBakeItem(name);
     if (!product) {
       return {
@@ -167,11 +260,18 @@ export function createBasketStore({
     };
   };
 
-  const increment = (name, meta = {}) => add(name, 1, meta);
+  const increment = (name: string, meta: BasketMeta = {}): AddResult =>
+    add(name, 1, meta);
 
-  const decrement = (name, { removeAtMin = false, ...meta } = {}) => {
-    if (!items.has(name)) return 0;
+  const decrement = (
+    name: string,
+    {
+      removeAtMin = false,
+      ...meta
+    }: BasketMeta & { removeAtMin?: boolean } = {}
+  ): number => {
     const current = items.get(name);
+    if (current === undefined) return 0;
 
     if (current <= min) {
       if (removeAtMin) {
@@ -188,22 +288,25 @@ export function createBasketStore({
     return nextQty;
   };
 
-  const remove = (name, meta = {}) => {
+  const remove = (name: string, meta: BasketMeta = {}): boolean => {
     if (!items.has(name)) return false;
     items.delete(name);
     notify({ type: 'remove', itemName: name, ...meta });
     return true;
   };
 
-  const clear = (meta = {}) => {
+  const clear = (meta: BasketMeta = {}): void => {
     if (items.size === 0) return;
     items.clear();
     notify({ type: 'clear', ...meta });
   };
 
-  const reconcileAllowed = (allowedNames, meta = {}) => {
+  const reconcileAllowed = (
+    allowedNames: Iterable<string>,
+    meta: BasketMeta = {}
+  ): string[] => {
     const allowedSet = new Set(allowedNames);
-    const removed = [];
+    const removed: string[] = [];
 
     Array.from(items.keys()).forEach((name) => {
       if (!allowedSet.has(name)) {
@@ -219,7 +322,7 @@ export function createBasketStore({
     return removed;
   };
 
-  const subscribe = (listener) => {
+  const subscribe = (listener: (meta: BasketMeta) => void): (() => void) => {
     listeners.add(listener);
     return () => listeners.delete(listener);
   };
@@ -242,13 +345,17 @@ export function createBasketStore({
     get size() {
       return items.size;
     },
-    has(name) {
+    has(name: string): boolean {
       return items.has(name);
     },
   };
 }
 
-function createDrawerItem(product, qty, { min, max }) {
+function createDrawerItem(
+  product: BakeItem,
+  qty: number,
+  { min, max }: QuantityBounds
+): HTMLLIElement {
   const row = document.createElement('li');
   row.className = 'basket-drawer-item';
   row.dataset.drawerItem = product.name;
@@ -280,7 +387,7 @@ function createDrawerItem(product, qty, { min, max }) {
   const meta = document.createElement('p');
   meta.className = 'basket-drawer-item-meta';
   meta.append(
-    createAccessiblePrice(amount, { unit: unitLabel }),
+    createAccessiblePrice(amount, unitLabel ? { unit: unitLabel } : {}),
     ` · ${formatScheduleHint(product)}`
   );
 
@@ -335,7 +442,7 @@ export function initBasketDrawer({
   store,
   onProceedToOrder,
   onBrowseMenu,
-} = {}) {
+}: BasketDrawerOptions = {}): BasketDrawerController | null {
   const trigger = document.getElementById('basket-trigger');
   const countBadge = document.getElementById('basket-count');
   const backdrop = document.getElementById('basket-backdrop');
@@ -365,9 +472,9 @@ export function initBasketDrawer({
   }
 
   let isOpen = false;
-  let lastFocusedBeforeOpen = null;
+  let lastFocusedBeforeOpen: Element | null = null;
 
-  const announce = (message) => {
+  const announce = (message: string): void => {
     if (!liveStatus) return;
     liveStatus.textContent = '';
     requestAnimationFrame(() => {
@@ -506,12 +613,13 @@ export function initBasketDrawer({
 
     if (event.key === 'Tab') {
       const focusables = Array.from(
-        drawer.querySelectorAll(FOCUSABLE_SELECTOR)
+        drawer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
       ).filter((el) => el.offsetParent !== null);
       if (focusables.length === 0) return;
 
       const first = focusables[0];
       const last = focusables.at(-1);
+      if (!first || !last) return;
 
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
@@ -524,7 +632,8 @@ export function initBasketDrawer({
   });
 
   content.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-drawer-action]');
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLElement>('[data-drawer-action]');
     if (!button) return;
 
     const action = button.dataset.drawerAction;
@@ -542,7 +651,7 @@ export function initBasketDrawer({
       announce(`${itemName}: ${result.qty}`);
       const targetAction = result.qty >= store.max ? 'decrement' : 'increment';
       drawer
-        .querySelector(
+        .querySelector<HTMLElement>(
           `[data-drawer-action="${targetAction}"][data-item-name="${CSS.escape(itemName)}"]`
         )
         ?.focus();
@@ -551,14 +660,16 @@ export function initBasketDrawer({
       announce(`${itemName}: ${nextQty}`);
       const targetAction = nextQty <= store.min ? 'increment' : 'decrement';
       drawer
-        .querySelector(
+        .querySelector<HTMLElement>(
           `[data-drawer-action="${targetAction}"][data-item-name="${CSS.escape(itemName)}"]`
         )
         ?.focus();
     } else if (action === 'remove') {
       store.remove(itemName, { source: 'drawer' });
       announce(`Removed ${itemName} from basket.`);
-      const nextRemove = drawer.querySelector('[data-drawer-action="remove"]');
+      const nextRemove = drawer.querySelector<HTMLElement>(
+        '[data-drawer-action="remove"]'
+      );
       (nextRemove || closeBtn).focus();
     }
   });
