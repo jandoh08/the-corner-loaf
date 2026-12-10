@@ -1,18 +1,18 @@
 const FULLY_VISIBLE_BONUS = 1000;
 
-export function initActiveNav() {
+export function initActiveNav(): void {
   if (!('IntersectionObserver' in window)) return;
 
   const navLinks = Array.from(
-    document.querySelectorAll('.nav-links a[href^="#"]')
+    document.querySelectorAll<HTMLAnchorElement>('.nav-links a[href^="#"]')
   );
   if (!navLinks.length) return;
 
-  const sectionLinks = new Map();
-  const sections = [];
+  const sectionLinks = new Map<HTMLElement, HTMLAnchorElement>();
+  const sections: HTMLElement[] = [];
 
   navLinks.forEach((link) => {
-    const id = link.getAttribute('href').slice(1);
+    const id = link.getAttribute('href')?.slice(1) ?? '';
     const section = id ? document.getElementById(id) : null;
     if (!section) return;
 
@@ -22,9 +22,9 @@ export function initActiveNav() {
 
   if (!sections.length) return;
 
-  let activeSection = null;
+  let activeSection: HTMLElement | null = null;
 
-  const setActiveSection = (targetSection) => {
+  const setActiveSection = (targetSection: HTMLElement | null) => {
     if (!targetSection || targetSection === activeSection) return;
     activeSection = targetSection;
 
@@ -37,7 +37,7 @@ export function initActiveNav() {
     });
   };
 
-  const visibleEntries = new Map();
+  const visibleEntries = new Map<Element, IntersectionObserverEntry>();
   const footer = document.querySelector('.footer');
   let footerVisible = false;
 
@@ -50,7 +50,7 @@ export function initActiveNav() {
 
     if (visibleEntries.size === 0) return;
 
-    let bestSection = null;
+    let bestSection: HTMLElement | null = null;
     let bestScore = -1;
 
     sections.forEach((section) => {
@@ -108,7 +108,9 @@ export function initActiveNav() {
   const observe = () => {
     if (isObserving) return;
     sections.forEach((section) => sectionObserver.observe(section));
-    footerObserver?.observe(footer);
+    if (footer && footerObserver) {
+      footerObserver.observe(footer);
+    }
     isObserving = true;
   };
 
@@ -124,7 +126,7 @@ export function initActiveNav() {
   // Update immediately when a nav link is clicked so feedback feels instant.
   navLinks.forEach((link) => {
     link.addEventListener('click', () => {
-      const id = link.getAttribute('href').slice(1);
+      const id = link.getAttribute('href')?.slice(1) ?? '';
       const target = id ? document.getElementById(id) : null;
       if (target && sectionLinks.has(target)) {
         setActiveSection(target);
@@ -136,7 +138,7 @@ export function initActiveNav() {
   observe();
 
   window.addEventListener('pagehide', disconnect);
-  window.addEventListener('pageshow', (event) => {
+  window.addEventListener('pageshow', (event: PageTransitionEvent) => {
     if (event.persisted) observe();
   });
 }

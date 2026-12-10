@@ -1,6 +1,6 @@
-export function initInfoBarHeight() {
+export function initInfoBarHeight(): void {
   const header = document.querySelector('header');
-  const infoBar = document.querySelector('.info-bar');
+  const infoBar = document.querySelector<HTMLElement>('.info-bar');
 
   if (!header || !infoBar || !('ResizeObserver' in window)) return;
 
@@ -25,7 +25,7 @@ export function initInfoBarHeight() {
   observeInfoBar();
 
   window.addEventListener('pagehide', disconnectInfoBar);
-  window.addEventListener('pageshow', (event) => {
+  window.addEventListener('pageshow', (event: PageTransitionEvent) => {
     if (event.persisted) observeInfoBar();
   });
 }

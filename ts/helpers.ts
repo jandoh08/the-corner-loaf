@@ -5,9 +5,44 @@ import {
   openingHours,
   bakeItems,
   WHATSAPP_NUMBER,
-} from './data.js';
+  type Weekday,
+} from './data';
+import type { BakeDay, BakeItem, BakeSchedule } from './types';
 
-const bakeryTimeFormatter = (() => {
+export interface BakeryNow {
+  weekday: Weekday;
+  time: number;
+}
+
+export type NowInput = Date | BakeryNow | undefined;
+
+export type PriceVariant = 'single' | 'slice' | 'loaf';
+
+export type StepperIconType = 'close' | 'minus' | 'plus';
+
+export interface ValidationResult {
+  valid: boolean;
+  value: string;
+  error: string;
+}
+
+interface NextOpenDay {
+  day: BakeDay;
+  offset: number;
+  opens: number;
+}
+
+type OpenState =
+  | { kind: 'open'; closes: number }
+  | { kind: 'opens-today'; opens: number }
+  | ({ kind: 'opens-later' } & NextOpenDay)
+  | { kind: 'closed' };
+
+function isBakeDay(day: Weekday): day is BakeDay {
+  return day !== 'Sunday';
+}
+
+const bakeryTimeFormatter: Intl.DateTimeFormat | null = (() => {
   try {
     return new Intl.DateTimeFormat('en', {
       weekday: 'long',
@@ -21,19 +56,34 @@ const bakeryTimeFormatter = (() => {
   }
 })();
 
-export function formatCurrency(amount, unit = '') {
+export function formatCurrency(amount: number, unit = ''): string {
   const base = `GH₵ ${amount}`;
   return unit ? `${base} / ${unit}` : base;
 }
 
-export function formatPrice(product) {
-  return formatCurrency(product.price, product.priceUnit);
+export function formatPrice(product: BakeItem): string {
+  if (product.pricing.kind === 'single') {
+    return formatCurrency(product.pricing.price, product.pricing.unitLabel);
+  }
+  return `${formatCurrency(product.pricing.slicePrice, 'slice')} · ${formatCurrency(product.pricing.loafPrice, 'loaf')}`;
+}
+
+export function getItemPrice(
+  product: BakeItem,
+  variant: PriceVariant = 'single'
+): number {
+  if (product.pricing.kind === 'single') {
+    return product.pricing.price;
+  }
+  return variant === 'loaf'
+    ? product.pricing.loafPrice
+    : product.pricing.slicePrice;
 }
 
 export function createAccessiblePrice(
-  amount,
-  { unit = '', className = '' } = {}
-) {
+  amount: number,
+  { unit = '', className = '' }: { unit?: string; className?: string } = {}
+): HTMLSpanElement {
   const container = document.createElement('span');
   if (className) container.className = className;
 
@@ -50,7 +100,36 @@ export function createAccessiblePrice(
   return container;
 }
 
-export function formatTime12Hour(decimalHour, { includeMinutes = true } = {}) {
+export function createAccessibleBakePrice(
+  product: BakeItem,
+  className = ''
+): HTMLSpanElement {
+  if (product.pricing.kind === 'single') {
+    return createAccessiblePrice(product.pricing.price, {
+      unit: product.pricing.unitLabel,
+      className,
+    });
+  }
+
+  const container = document.createElement('span');
+  if (className) container.className = className;
+
+  const visual = document.createElement('span');
+  visual.setAttribute('aria-hidden', 'true');
+  visual.textContent = formatPrice(product);
+
+  const sr = document.createElement('span');
+  sr.className = 'sr-only';
+  sr.textContent = `${product.pricing.slicePrice} Ghana cedis per slice, or ${product.pricing.loafPrice} Ghana cedis per loaf`;
+
+  container.append(visual, sr);
+  return container;
+}
+
+export function formatTime12Hour(
+  decimalHour: number,
+  { includeMinutes = true }: { includeMinutes?: boolean } = {}
+): string {
   const totalMinutes = Math.round(decimalHour * 60);
   const hour24 = ((Math.floor(totalMinutes / 60) % 24) + 24) % 24;
   const minutes = ((totalMinutes % 60) + 60) % 60;
@@ -64,36 +143,41 @@ export function formatTime12Hour(decimalHour, { includeMinutes = true } = {}) {
   return `${hour12}:${String(minutes).padStart(2, '0')}${period}`;
 }
 
-export function formatHour(hour) {
+export function formatHour(hour: number): string {
   return formatTime12Hour(hour, { includeMinutes: false });
 }
 
-export function formatSlotTime(decimalHour) {
+export function formatSlotTime(decimalHour: number): string {
   return formatTime12Hour(decimalHour, { includeMinutes: true });
 }
 
-function getAccraUtcFallback(date) {
+function getAccraUtcFallback(date: Date): BakeryNow {
   return {
     weekday: weekdays[date.getUTCDay()],
     time: date.getUTCHours() + date.getUTCMinutes() / 60,
   };
 }
 
-function parseBakeryTimeParts(date) {
-  const parts = bakeryTimeFormatter.formatToParts(date);
-  const get = (type) => parts.find((part) => part.type === type)?.value ?? '';
-  const weekday = get('weekday');
+function parseBakeryTimeParts(
+  formatter: Intl.DateTimeFormat,
+  date: Date
+): BakeryNow {
+  const parts = formatter.formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes): string =>
+    parts.find((part) => part.type === type)?.value ?? '';
+  const rawWeekday = get('weekday');
   const rawHour = get('hour');
   const rawMinute = get('minute');
   const hour = Number(rawHour);
   const minute = Number(rawMinute);
+  const weekday = weekdays.find((day) => day === rawWeekday);
 
-  const missingParts = [];
-  if (!weekdays.includes(weekday)) missingParts.push('weekday');
+  const missingParts: string[] = [];
+  if (!weekday) missingParts.push('weekday');
   if (rawHour === '' || !Number.isFinite(hour)) missingParts.push('hour');
   if (rawMinute === '' || !Number.isFinite(minute)) missingParts.push('minute');
 
-  if (missingParts.length > 0) {
+  if (!weekday || missingParts.length > 0) {
     throw new Error(
       `Failed to parse bakery time parts (${missingParts.join(', ')}) for ${bakeryTimeZone}`
     );
@@ -105,7 +189,7 @@ function parseBakeryTimeParts(date) {
   };
 }
 
-export function getBakeryNow(date = new Date()) {
+export function getBakeryNow(date: Date = new Date()): BakeryNow {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
     throw new RangeError('Invalid date provided to getBakeryNow');
   }
@@ -115,20 +199,20 @@ export function getBakeryNow(date = new Date()) {
   }
 
   try {
-    return parseBakeryTimeParts(date);
+    return parseBakeryTimeParts(bakeryTimeFormatter, date);
   } catch {
     // Africa/Accra observes UTC+0 year-round (no DST), so UTC is an exact fallback.
     return getAccraUtcFallback(date);
   }
 }
 
-function resolveBakeryNow(nowOrDate) {
+function resolveBakeryNow(nowOrDate?: NowInput): BakeryNow {
   if (
     nowOrDate &&
     typeof nowOrDate === 'object' &&
     !(nowOrDate instanceof Date) &&
-    typeof nowOrDate.weekday === 'string' &&
-    typeof nowOrDate.time === 'number'
+    'weekday' in nowOrDate &&
+    'time' in nowOrDate
   ) {
     return nowOrDate;
   }
@@ -136,20 +220,22 @@ function resolveBakeryNow(nowOrDate) {
   return getBakeryNow(nowOrDate);
 }
 
-function findNextOpenDay(weekday) {
+function findNextOpenDay(weekday: Weekday): NextOpenDay | null {
   const todayIndex = weekdays.indexOf(weekday);
 
   for (let offset = 1; offset <= 7; offset += 1) {
     const day = weekdays[(todayIndex + offset) % 7];
     const hours = openingHours[day];
 
-    if (hours) return { day, offset, opens: hours.open };
+    if (hours && isBakeDay(day)) {
+      return { day, offset, opens: hours.open };
+    }
   }
 
   return null;
 }
 
-function getOpenState(nowOrDate) {
+function getOpenState(nowOrDate?: NowInput): OpenState {
   const { weekday, time } = resolveBakeryNow(nowOrDate);
   const hours = openingHours[weekday];
 
@@ -165,16 +251,19 @@ function getOpenState(nowOrDate) {
   return next ? { kind: 'opens-later', ...next } : { kind: 'closed' };
 }
 
-function formatOpenWhen(state, { withPreposition = false } = {}) {
+function formatOpenWhen(
+  state: NextOpenDay,
+  { withPreposition = false }: { withPreposition?: boolean } = {}
+): string {
   if (state.offset === 1) return 'tomorrow';
   return withPreposition ? `on ${state.day}` : state.day;
 }
 
-export function isBakeryOpen(nowOrDate) {
+export function isBakeryOpen(nowOrDate?: NowInput): boolean {
   return getOpenState(nowOrDate).kind === 'open';
 }
 
-export function getOpenStatus(nowOrDate) {
+export function getOpenStatus(nowOrDate?: NowInput): string {
   const state = getOpenState(nowOrDate);
 
   switch (state.kind) {
@@ -191,7 +280,7 @@ export function getOpenStatus(nowOrDate) {
   }
 }
 
-export function getOpenStatusSentence(nowOrDate) {
+export function getOpenStatusSentence(nowOrDate?: NowInput): string {
   const state = getOpenState(nowOrDate);
 
   switch (state.kind) {
@@ -208,36 +297,75 @@ export function getOpenStatusSentence(nowOrDate) {
   }
 }
 
-export function findBakeItem(name) {
+export function findBakeItem(name: string): BakeItem | null {
   return bakeItems.find((product) => product.name === name) ?? null;
 }
 
-export function getItemsForDay(day) {
-  return bakeItems.filter((product) => product.days.includes(day));
+export function isItemAvailableOnDay(product: BakeItem, day: Weekday): boolean {
+  if (!isBakeDay(day)) return false;
+
+  switch (product.schedule.kind) {
+    case 'daily':
+      return true;
+    case 'specific-days':
+      return product.schedule.days.includes(day);
+    case 'seasonal':
+      return (
+        product.schedule.days === 'daily' || product.schedule.days.includes(day)
+      );
+  }
 }
 
-export function getAvailableToday(nowOrDate) {
+export function getItemsForDay(day: Weekday): BakeItem[] {
+  return bakeItems.filter((product) => isItemAvailableOnDay(product, day));
+}
+
+export function getPreOrderItemsForDay(day: Weekday): BakeItem[] {
+  return getItemsForDay(day).filter((product) => product.preOrder.available);
+}
+
+export function getAvailableToday(nowOrDate?: NowInput): BakeItem[] {
   const { weekday } = resolveBakeryNow(nowOrDate);
   return getItemsForDay(weekday);
 }
 
-export function isBeforeClosingToday(nowOrDate) {
+export function isBeforeClosingToday(nowOrDate?: NowInput): boolean {
   const { weekday, time } = resolveBakeryNow(nowOrDate);
   const hours = openingHours[weekday];
 
-  return Boolean(hours) && time < hours.close;
+  return hours !== null && time < hours.close;
 }
 
-export function formatDayList(days) {
+export function formatDayList(days: readonly string[]): string {
+  if (days.length === 0) return '';
   if (days.length === 1) return days[0];
   return `${days.slice(0, -1).join(', ')} & ${days.at(-1)}`;
 }
 
-export function getDefaultDay(nowOrDate) {
+export function formatBakeSchedule(schedule: BakeSchedule): string {
+  switch (schedule.kind) {
+    case 'daily':
+      return 'Monday to Saturday';
+    case 'specific-days':
+      return formatDayList(schedule.days);
+    case 'seasonal': {
+      const daysLabel =
+        schedule.days === 'daily'
+          ? 'Monday to Saturday'
+          : formatDayList(schedule.days);
+      return `${schedule.season} (${daysLabel})`;
+    }
+  }
+}
+
+export function getDefaultDay(nowOrDate?: NowInput): {
+  day: BakeDay;
+  isToday: boolean;
+} {
   const now = resolveBakeryNow(nowOrDate);
   const { weekday } = now;
 
-  if (isBeforeClosingToday(now)) {
+  if (isBakeDay(weekday) && isBeforeClosingToday(now)) {
     return { day: weekday, isToday: true };
   }
 
@@ -245,7 +373,7 @@ export function getDefaultDay(nowOrDate) {
   return { day: next ? next.day : bakeDays[0], isToday: false };
 }
 
-export function getNextBakeDay(day) {
+export function getNextBakeDay(day: BakeDay): BakeDay | null {
   const startIndex = bakeDays.indexOf(day);
 
   for (let offset = 1; offset <= bakeDays.length; offset += 1) {
@@ -260,13 +388,13 @@ export function getNextBakeDay(day) {
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const STEPPER_ICON_PATHS = {
+const STEPPER_ICON_PATHS: Record<StepperIconType, string> = {
   close: 'M3.5 3.5 L12.5 12.5 M12.5 3.5 L3.5 12.5',
   minus: 'M3.5 8 L12.5 8',
   plus: 'M8 3.5 L8 12.5 M3.5 8 L12.5 8',
 };
 
-export function createStepperIcon(type) {
+export function createStepperIcon(type: StepperIconType): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('aria-hidden', 'true');
   svg.setAttribute('width', '14');
@@ -278,16 +406,19 @@ export function createStepperIcon(type) {
   svg.setAttribute('stroke-linecap', 'round');
 
   const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', STEPPER_ICON_PATHS[type] ?? STEPPER_ICON_PATHS.plus);
+  path.setAttribute('d', STEPPER_ICON_PATHS[type]);
   svg.appendChild(path);
   return svg;
 }
 
-export function buildWhatsAppUrl(message) {
+export function buildWhatsAppUrl(message: string): string {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 }
 
-export function createWhatsAppLink(url, label = 'Open WhatsApp') {
+export function createWhatsAppLink(
+  url: string,
+  label = 'Open WhatsApp'
+): HTMLAnchorElement {
   const link = document.createElement('a');
   link.href = url;
   link.target = '_blank';
@@ -301,7 +432,7 @@ const MEANINGFUL_TEXT_PATTERN = /[\p{L}\p{N}]/u;
 const MAX_NAME_LENGTH = 80;
 const MAX_MESSAGE_LENGTH = 1000;
 
-export function validateCustomerName(rawValue) {
+export function validateCustomerName(rawValue: string): ValidationResult {
   const value = rawValue.trim().replace(/\s+/g, ' ');
 
   if (!value) {
@@ -328,7 +459,7 @@ export function validateCustomerName(rawValue) {
   return { valid: true, value, error: '' };
 }
 
-export function validateContactMessage(rawValue) {
+export function validateContactMessage(rawValue: string): ValidationResult {
   const value = rawValue.trim();
 
   if (!value) {
@@ -344,11 +475,7 @@ export function validateContactMessage(rawValue) {
   }
 
   if (!MEANINGFUL_TEXT_PATTERN.test(value)) {
-    return {
-      valid: false,
-      value,
-      error: 'Please enter a valid message.',
-    };
+    return { valid: false, value, error: 'Please enter a valid message.' };
   }
 
   return { valid: true, value, error: '' };
