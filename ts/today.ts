@@ -89,6 +89,21 @@ interface BakesController {
   refreshTimeState(now?: BakeryTime): void;
 }
 
+function getProductMax(product: BakeItem, fallback: number): number {
+  return product.preOrder.available
+    ? Math.min(fallback, product.preOrder.maxQuantity)
+    : fallback;
+}
+
+function getBasketProductQty(
+  basketStore: BasketStore,
+  product: BakeItem
+): number {
+  return product.pricing.kind === 'slice-and-loaf'
+    ? basketStore.getQty(product.name, 'slice')
+    : basketStore.getQty(product.name);
+}
+
 function createScheduleTag(product: BakeItem): HTMLSpanElement {
   const tag = document.createElement('span');
   tag.className = 'product-tag';
@@ -123,7 +138,8 @@ function createBasketControl(
     ? todayAvailable && today !== 'Sunday' && productDays.includes(today)
     : day === today && todayAvailable;
   const targetDay = isAll ? (isOrderToday ? today : '') : day;
-  const remaining = Math.max(0, max - inBasketQty);
+  const productMax = getProductMax(product, max);
+  const remaining = Math.max(0, productMax - inBasketQty);
 
   if (justAdded) {
     const confirmedBtn = document.createElement('button');
@@ -196,7 +212,7 @@ function createBasketControl(
 
   if (remaining === 0) {
     button.disabled = true;
-    button.textContent = `Max in basket (${max})`;
+    button.textContent = `Max in basket (${productMax})`;
     return button;
   }
 
@@ -252,11 +268,20 @@ function createProductCard(
   detailsButton.textContent = product.name;
   name.appendChild(detailsButton);
 
-  const { amount, unitLabel } = getBakeItemPrice(product);
-  const price = createAccessiblePrice(amount, {
-    ...(unitLabel ? { unit: unitLabel } : {}),
-    className: 'product-price',
-  });
+  let price: HTMLElement;
+  if (product.pricing.kind === 'slice-and-loaf') {
+    const slice = getBakeItemPrice(product, 'slice');
+    const loaf = getBakeItemPrice(product, 'loaf');
+    price = document.createElement('span');
+    price.className = 'product-price product-price--variants';
+    price.textContent = `GH₵ ${slice.amount} slice · GH₵ ${loaf.amount} loaf`;
+  } else {
+    const { amount, unitLabel } = getBakeItemPrice(product);
+    price = createAccessiblePrice(amount, {
+      ...(unitLabel ? { unit: unitLabel } : {}),
+      className: 'product-price',
+    });
+  }
 
   header.append(name, price);
 
@@ -285,7 +310,7 @@ function createProductCard(
       day,
       today,
       todayAvailable,
-      inBasketQty: basketStore ? basketStore.getQty(product.name) : 0,
+      inBasketQty: basketStore ? getBasketProductQty(basketStore, product) : 0,
       pendingQty: pendingSelections.get(product.name) ?? 0,
       justAdded: addedFeedback.has(product.name),
       max: basketStore ? basketStore.max : 10,
@@ -643,8 +668,9 @@ export function initBakes({
     const product = findBakeItem(itemName);
     if (!slot || !product) return;
 
-    const inBasketQty = basketStore.getQty(itemName);
-    const remaining = Math.max(0, basketStore.max - inBasketQty);
+    const inBasketQty = getBasketProductQty(basketStore, product);
+    const productMax = getProductMax(product, basketStore.max);
+    const remaining = Math.max(0, productMax - inBasketQty);
     let pendingQty = pendingSelections.get(itemName) ?? 0;
     if (pendingQty > 0) {
       if (remaining === 0) {
@@ -703,6 +729,9 @@ export function initBakes({
     'product-dialog-dietary-row'
   );
   const dialogDietary = document.getElementById('product-dialog-dietary');
+  const dialogVariant = document.querySelector<HTMLFieldSetElement>(
+    '#product-dialog-variant'
+  );
   const dialogOrderButton = document.querySelector<HTMLButtonElement>(
     '#product-dialog-order'
   );
@@ -738,13 +767,37 @@ export function initBakes({
     dialogTitle.textContent = product.name;
     dialogImage.src = product.image;
     dialogImage.alt = product.imageAlt;
-    const { amount, unitLabel } = getBakeItemPrice(product);
-    dialogPrice.replaceChildren(
-      createAccessiblePrice(amount, {
-        ...(unitLabel ? { unit: unitLabel } : {}),
-        className: 'product-price',
-      })
-    );
+    if (product.pricing.kind === 'slice-and-loaf') {
+      const slice = getBakeItemPrice(product, 'slice');
+      const loaf = getBakeItemPrice(product, 'loaf');
+      if (dialogVariant) {
+        dialogVariant.hidden = false;
+        const sliceInput = dialogVariant.querySelector<HTMLInputElement>(
+          'input[value="slice"]'
+        );
+        if (sliceInput) sliceInput.checked = true;
+      }
+      dialogPrice.replaceChildren(
+        createAccessiblePrice(slice.amount, {
+          unit: 'slice',
+          className: 'product-price',
+        }),
+        document.createTextNode(' · '),
+        createAccessiblePrice(loaf.amount, {
+          unit: 'loaf',
+          className: 'product-price',
+        })
+      );
+    } else {
+      if (dialogVariant) dialogVariant.hidden = true;
+      const { amount, unitLabel } = getBakeItemPrice(product);
+      dialogPrice.replaceChildren(
+        createAccessiblePrice(amount, {
+          ...(unitLabel ? { unit: unitLabel } : {}),
+          className: 'product-price',
+        })
+      );
+    }
     dialogDescription.textContent = product.description;
     const days = getBakeDays(product);
     dialogDays.textContent =
@@ -764,12 +817,15 @@ export function initBakes({
       dialogDietaryRow.hidden = true;
     }
 
+    const productMax = basketStore
+      ? getProductMax(product, basketStore.max)
+      : 10;
     const alreadyAtMax = Boolean(
-      basketStore && basketStore.getQty(product.name) >= basketStore.max
+      basketStore && getBasketProductQty(basketStore, product) >= productMax
     );
     dialogOrderButton.textContent =
       basketStore && alreadyAtMax
-        ? `Max in basket (${basketStore.max})`
+        ? `Max in basket (${productMax})`
         : 'Add to basket';
     dialogOrderButton.setAttribute(
       'aria-label',
@@ -800,15 +856,30 @@ export function initBakes({
 
       const wasEmpty = basketStore.size === 0;
       const preferredDay = orderDay || null;
+      const selectedVariant = dialogVariant?.querySelector<HTMLInputElement>(
+        'input[name="product-variant"]:checked'
+      )?.value;
+      const orderedProduct = findBakeItem(orderItem);
+      const variant =
+        selectedVariant === 'loaf'
+          ? 'loaf'
+          : orderedProduct?.pricing.kind === 'slice-and-loaf'
+            ? 'slice'
+            : undefined;
       const result = basketStore.add(orderItem, 1, {
         source: 'menu',
         day: preferredDay,
+        ...(variant ? { variant } : {}),
       });
 
       if (!result.added) {
         dialogOrderButton.disabled = result.alreadyAtMax;
         if (result.alreadyAtMax) {
-          dialogOrderButton.textContent = `Max in basket (${basketStore.max})`;
+          const orderedProduct = findBakeItem(orderItem);
+          const max = orderedProduct
+            ? getProductMax(orderedProduct, basketStore.max)
+            : basketStore.max;
+          dialogOrderButton.textContent = `Max in basket (${max})`;
         }
         return;
       }
@@ -910,7 +981,10 @@ export function initBakes({
     if (openBtn) {
       const itemName = openBtn.dataset.basketOpen;
       if (!itemName) return;
-      const remaining = basketStore.max - basketStore.getQty(itemName);
+      const product = findBakeItem(itemName);
+      if (!product) return;
+      const productMax = getProductMax(product, basketStore.max);
+      const remaining = productMax - getBasketProductQty(basketStore, product);
       if (remaining <= 0) return;
 
       pendingSelections.set(itemName, 1);
@@ -927,7 +1001,11 @@ export function initBakes({
     if (incBtn) {
       const itemName = incBtn.dataset.pickerInc;
       if (!itemName) return;
-      const remaining = basketStore.max - basketStore.getQty(itemName);
+      const product = findBakeItem(itemName);
+      if (!product) return;
+      const remaining =
+        getProductMax(product, basketStore.max) -
+        getBasketProductQty(basketStore, product);
       const current = pendingSelections.get(itemName) ?? 1;
       const next = Math.min(remaining, current + 1);
       pendingSelections.set(itemName, next);
@@ -984,9 +1062,12 @@ export function initBakes({
     if (confirmBtn) {
       const itemName = confirmBtn.dataset.pickerConfirm;
       if (!itemName) return;
+      const product = findBakeItem(itemName);
+      if (!product) return;
+      const productMax = getProductMax(product, basketStore.max);
       const remaining = Math.max(
         0,
-        basketStore.max - basketStore.getQty(itemName)
+        productMax - getBasketProductQty(basketStore, product)
       );
       const qtyToAdd = Math.min(
         remaining,
@@ -1023,6 +1104,9 @@ export function initBakes({
       basketStore.add(itemName, qtyToAdd, {
         source: 'menu',
         day: preferredDay,
+        ...(findBakeItem(itemName)?.pricing.kind === 'slice-and-loaf'
+          ? { variant: 'slice' }
+          : {}),
       });
 
       if (wasEmpty) {

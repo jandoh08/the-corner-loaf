@@ -10,6 +10,7 @@ import {
   WHATSAPP_NUMBER,
   getBakeDays,
   getBakeItemPrice,
+  isBakeItemActiveOnDate,
 } from './data.js';
 
 export interface BakeryTime {
@@ -94,6 +95,29 @@ export function formatHour(hour: number): string {
 
 export function formatSlotTime(decimalHour: number): string {
   return formatTime12Hour(decimalHour, { includeMinutes: true });
+}
+
+export function getBakeryDateKey(date: Date = new Date()): string {
+  if (Number.isNaN(date.getTime())) {
+    throw new RangeError('Invalid date provided to getBakeryDateKey');
+  }
+
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: bakeryTimeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const get = (type: 'year' | 'month' | 'day'): string =>
+    parts.find((part) => part.type === type)?.value ?? '';
+
+  const year = get('year');
+  const month = get('month');
+  const day = get('day');
+  if (!year || !month || !day) {
+    throw new RangeError('Unable to resolve bakery date.');
+  }
+  return `${year}-${month}-${day}`;
 }
 
 function getAccraUtcFallback(date: Date): BakeryTime {
@@ -263,9 +287,27 @@ export function findBakeItem(name: string): BakeItem | null {
   return bakeItems.find((product) => product.name === name) ?? null;
 }
 
-export function getItemsForDay(day: Weekday): BakeItem[] {
+export function getItemsForDay(
+  day: Weekday,
+  nowOrDate: BakeryTime | Date = new Date()
+): BakeItem[] {
   if (day === 'Sunday') return [];
-  return bakeItems.filter((product) => getBakeDays(product).includes(day));
+  const date = nowOrDate instanceof Date ? nowOrDate : new Date();
+  const dateKey = getBakeryDateKey(date);
+  return bakeItems.filter(
+    (product) =>
+      getBakeDays(product).includes(day) &&
+      isBakeItemActiveOnDate(product, dateKey)
+  );
+}
+
+export function getPreOrderItemsForDay(
+  day: Weekday,
+  nowOrDate: BakeryTime | Date = new Date()
+): BakeItem[] {
+  return getItemsForDay(day, nowOrDate).filter(
+    (product) => product.preOrder.available
+  );
 }
 
 export function getAvailableToday(

@@ -30,12 +30,16 @@ export type BakeSchedule =
   | {
       kind: 'seasonal';
       season: string;
+      from: string;
+      until: string;
       days: 'daily' | readonly [BakeDay, ...BakeDay[]];
     };
 
 export type Pricing =
   | { kind: 'single'; price: number; unitLabel?: string }
   | { kind: 'slice-and-loaf'; slicePrice: number; loafPrice: number };
+
+export type BakeVariant = 'slice' | 'loaf';
 
 export type PreOrderRule =
   | { available: false; reason?: string }
@@ -124,7 +128,7 @@ export const bakeItems: BakeItem[] = [
     description:
       'Moist banana bread, not too sweet. Sold by the slice or full loaf.',
     schedule: { kind: 'specific-days', days: ['Thursday', 'Saturday'] },
-    pricing: { kind: 'single', price: 15, unitLabel: 'slice' },
+    pricing: { kind: 'slice-and-loaf', slicePrice: 15, loafPrice: 50 },
     preOrder: { available: true, minNoticeDays: 1, maxQuantity: 10 },
     image: `${baseUrl}images/banana-bread.webp`,
     imageAlt: 'Banana bread loaf sliced to show its soft crumb',
@@ -159,17 +163,27 @@ export function getBakeDays(item: BakeItem): readonly BakeDay[] {
   return schedule.days === 'daily' ? bakeDays : schedule.days;
 }
 
-export function getBakeItemPrice(item: BakeItem) {
+export function isBakeItemActiveOnDate(
+  item: BakeItem,
+  dateKey: string
+): boolean {
+  if (item.schedule.kind !== 'seasonal') return true;
+  return dateKey >= item.schedule.from && dateKey <= item.schedule.until;
+}
+
+export function getBakeItemPrice(
+  item: BakeItem,
+  variant: BakeVariant = 'slice'
+) {
   if (item.pricing.kind === 'single') {
     return {
       amount: item.pricing.price,
       unitLabel: item.pricing.unitLabel,
     };
   }
-
-  throw new Error(
-    `A price unit must be selected for ${item.name} before calculating its price.`
-  );
+  return variant === 'loaf'
+    ? { amount: item.pricing.loafPrice, unitLabel: 'loaf' }
+    : { amount: item.pricing.slicePrice, unitLabel: 'slice' };
 }
 
 export const bakeryTimeZone = 'Africa/Accra';

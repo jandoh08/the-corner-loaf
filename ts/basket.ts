@@ -1,6 +1,7 @@
 import {
   type BakeDay,
   type BakeItem,
+  type BakeVariant,
   bakeDays,
   getBakeDays,
   getBakeItemPrice,
@@ -21,6 +22,7 @@ export type BasketMeta = Record<string, unknown>;
 export interface BasketEntry {
   product: BakeItem;
   qty: number;
+  variant?: BakeVariant;
 }
 
 export type AddResult =
@@ -58,14 +60,14 @@ export interface BasketStore {
   ): number;
   remove(name: string, meta?: BasketMeta): boolean;
   clear(meta?: BasketMeta): void;
-  getQty(name: string): number;
+  getQty(name: string, variant?: BakeVariant): number;
   getEntries(): BasketEntry[];
   getTotalCount(): number;
   getTotalPrice(): number;
   getCommonBakeDays(): BakeDay[];
   reconcileAllowed(allowedNames: Iterable<string>, meta?: BasketMeta): string[];
   subscribe(listener: (meta: BasketMeta) => void): () => void;
-  has(name: string): boolean;
+  has(name: string, variant?: BakeVariant): boolean;
 }
 
 interface CreateBasketStoreOptions {
@@ -97,6 +99,35 @@ function isStoredEntry(entry: unknown): entry is [string, number] {
     typeof entry[0] === 'string' &&
     typeof entry[1] === 'number'
   );
+}
+
+function getProductMax(product: BakeItem, fallback: number): number {
+  return product.preOrder.available
+    ? Math.min(fallback, product.preOrder.maxQuantity)
+    : fallback;
+}
+
+function makeBasketKey(name: string, variant?: BakeVariant): string {
+  return variant ? `${name}::${variant}` : name;
+}
+
+function getMetaVariant(meta: BasketMeta): BakeVariant | undefined {
+  return meta.variant === 'slice' || meta.variant === 'loaf'
+    ? meta.variant
+    : undefined;
+}
+
+function parseBasketKey(key: string): {
+  name: string;
+  variant?: BakeVariant;
+} {
+  const separator = key.lastIndexOf('::');
+  if (separator === -1) return { name: key };
+  const name = key.slice(0, separator);
+  const variant = key.slice(separator + 2);
+  return variant === 'slice' || variant === 'loaf'
+    ? { name, variant }
+    : { name: key };
 }
 
 function savePersistedItems(items: ReadonlyMap<string, number>): void {
@@ -132,10 +163,12 @@ function loadPersistedItems({ min, max }: QuantityBounds): Map<string, number> {
         hadInvalid = true;
         return;
       }
-      const [name, rawQty] = entry;
+      const [key, rawQty] = entry;
+      const { name } = parseBasketKey(key);
+      const product = findBakeItem(name);
       if (
-        typeof name !== 'string' ||
-        !findBakeItem(name) ||
+        typeof key !== 'string' ||
+        !product ||
         typeof rawQty !== 'number' ||
         !Number.isInteger(rawQty) ||
         rawQty < min
@@ -143,9 +176,9 @@ function loadPersistedItems({ min, max }: QuantityBounds): Map<string, number> {
         hadInvalid = true;
         return;
       }
-      const clamped = Math.min(max, rawQty);
+      const clamped = Math.min(getProductMax(product, max), rawQty);
       if (clamped !== rawQty) hadInvalid = true;
-      restored.set(name, clamped);
+      restored.set(key, clamped);
     });
 
     if (hadInvalid) {
@@ -186,13 +219,21 @@ export function createBasketStore({
     });
   };
 
-  const getQty = (name: string): number => items.get(name) ?? 0;
+  const getQty = (name: string, variant?: BakeVariant): number =>
+    items.get(makeBasketKey(name, variant)) ?? 0;
 
   const getEntries = (): BasketEntry[] => {
     const entries: BasketEntry[] = [];
     items.forEach((qty, name) => {
-      const product = findBakeItem(name);
-      if (product) entries.push({ product, qty });
+      const parsed = parseBasketKey(name);
+      const product = findBakeItem(parsed.name);
+      if (product) {
+        entries.push(
+          parsed.variant
+            ? { product, qty, variant: parsed.variant }
+            : { product, qty }
+        );
+      }
     });
     return entries;
   };
@@ -207,7 +248,8 @@ export function createBasketStore({
 
   const getTotalPrice = (): number =>
     getEntries().reduce(
-      (sum, { product, qty }) => sum + getBakeItemPrice(product).amount * qty,
+      (sum, { product, qty, variant }) =>
+        sum + getBakeItemPrice(product, variant).amount * qty,
       0
     );
 
@@ -235,8 +277,11 @@ export function createBasketStore({
       };
     }
 
-    const existing = getQty(name);
-    if (existing >= max) {
+    const variant = getMetaVariant(meta);
+    const key = makeBasketKey(name, variant);
+    const existing = getQty(name, variant);
+    const productMax = getProductMax(product, max);
+    if (existing >= productMax) {
       return {
         added: false,
         incremented: false,
@@ -247,14 +292,14 @@ export function createBasketStore({
     }
 
     const step = Math.max(1, Math.trunc(Number(qtyToAdd) || 1));
-    const nextQty = Math.min(max, existing + step);
-    items.set(name, nextQty);
+    const nextQty = Math.min(productMax, existing + step);
+    items.set(key, nextQty);
     notify({ type: 'add', itemName: name, ...meta });
 
     return {
       added: true,
       incremented: existing > 0,
-      capped: existing + step > max,
+      capped: existing + step > productMax,
       alreadyAtMax: false,
       qty: nextQty,
     };
@@ -270,12 +315,14 @@ export function createBasketStore({
       ...meta
     }: BasketMeta & { removeAtMin?: boolean } = {}
   ): number => {
-    const current = items.get(name);
+    const variant = getMetaVariant(meta);
+    const key = makeBasketKey(name, variant);
+    const current = items.get(key);
     if (current === undefined) return 0;
 
     if (current <= min) {
       if (removeAtMin) {
-        items.delete(name);
+        items.delete(key);
         notify({ type: 'remove', itemName: name, ...meta });
         return 0;
       }
@@ -283,14 +330,16 @@ export function createBasketStore({
     }
 
     const nextQty = current - 1;
-    items.set(name, nextQty);
+    items.set(key, nextQty);
     notify({ type: 'update', itemName: name, ...meta });
     return nextQty;
   };
 
   const remove = (name: string, meta: BasketMeta = {}): boolean => {
-    if (!items.has(name)) return false;
-    items.delete(name);
+    const variant = getMetaVariant(meta);
+    const key = makeBasketKey(name, variant);
+    if (!items.has(key)) return false;
+    items.delete(key);
     notify({ type: 'remove', itemName: name, ...meta });
     return true;
   };
@@ -308,10 +357,11 @@ export function createBasketStore({
     const allowedSet = new Set(allowedNames);
     const removed: string[] = [];
 
-    Array.from(items.keys()).forEach((name) => {
+    Array.from(items.keys()).forEach((key) => {
+      const { name } = parseBasketKey(key);
       if (!allowedSet.has(name)) {
-        items.delete(name);
-        removed.push(name);
+        items.delete(key);
+        if (!removed.includes(name)) removed.push(name);
       }
     });
 
@@ -345,8 +395,8 @@ export function createBasketStore({
     get size() {
       return items.size;
     },
-    has(name: string): boolean {
-      return items.has(name);
+    has(name: string, variant?: BakeVariant): boolean {
+      return items.has(makeBasketKey(name, variant));
     },
   };
 }
@@ -354,6 +404,7 @@ export function createBasketStore({
 function createDrawerItem(
   product: BakeItem,
   qty: number,
+  variant: BakeVariant | undefined,
   { min, max }: QuantityBounds
 ): HTMLLIElement {
   const row = document.createElement('li');
@@ -375,9 +426,9 @@ function createDrawerItem(
 
   const title = document.createElement('span');
   title.className = 'basket-drawer-item-name';
-  title.textContent = product.name;
+  title.textContent = variant ? `${product.name} (${variant})` : product.name;
 
-  const { amount, unitLabel } = getBakeItemPrice(product);
+  const { amount, unitLabel } = getBakeItemPrice(product, variant);
   const subtotal = createAccessiblePrice(amount * qty, {
     className: 'basket-drawer-item-subtotal',
   });
@@ -391,6 +442,7 @@ function createDrawerItem(
     ` · ${formatScheduleHint(product)}`
   );
 
+  const itemMax = getProductMax(product, max);
   const controls = document.createElement('div');
   controls.className = 'basket-drawer-item-controls';
 
@@ -402,6 +454,7 @@ function createDrawerItem(
   decBtn.className = 'order-basket-step-btn';
   decBtn.dataset.drawerAction = 'decrement';
   decBtn.dataset.itemName = product.name;
+  if (variant) decBtn.dataset.variant = variant;
   decBtn.setAttribute('aria-label', `Decrease quantity of ${product.name}`);
   decBtn.appendChild(createStepperIcon('minus'));
   decBtn.disabled = qty <= min;
@@ -415,9 +468,10 @@ function createDrawerItem(
   incBtn.className = 'order-basket-step-btn';
   incBtn.dataset.drawerAction = 'increment';
   incBtn.dataset.itemName = product.name;
+  if (variant) incBtn.dataset.variant = variant;
   incBtn.setAttribute('aria-label', `Increase quantity of ${product.name}`);
   incBtn.appendChild(createStepperIcon('plus'));
-  incBtn.disabled = qty >= max;
+  incBtn.disabled = qty >= itemMax;
 
   stepper.append(decBtn, qtyEl, incBtn);
 
@@ -426,6 +480,7 @@ function createDrawerItem(
   removeBtn.className = 'order-basket-remove';
   removeBtn.dataset.drawerAction = 'remove';
   removeBtn.dataset.itemName = product.name;
+  if (variant) removeBtn.dataset.variant = variant;
   removeBtn.setAttribute('aria-label', `Remove ${product.name} from basket`);
   removeBtn.textContent = 'Remove';
 
@@ -536,9 +591,12 @@ export function initBasketDrawer({
 
     const list = document.createElement('ul');
     list.className = 'basket-drawer-list';
-    entries.forEach(({ product, qty }) => {
+    entries.forEach(({ product, qty, variant }) => {
       list.appendChild(
-        createDrawerItem(product, qty, { min: store.min, max: store.max })
+        createDrawerItem(product, qty, variant, {
+          min: store.min,
+          max: store.max,
+        })
       );
     });
     fragment.appendChild(list);
@@ -645,18 +703,24 @@ export function initBasketDrawer({
 
     const itemName = button.dataset.itemName;
     if (!itemName) return;
+    const rawVariant = button.dataset.variant;
+    const variant =
+      rawVariant === 'slice' || rawVariant === 'loaf' ? rawVariant : undefined;
+    const product = findBakeItem(itemName);
+    const itemMax = product ? getProductMax(product, store.max) : store.max;
+    const meta = variant ? { source: 'drawer', variant } : { source: 'drawer' };
 
     if (action === 'increment') {
-      const result = store.increment(itemName, { source: 'drawer' });
+      const result = store.increment(itemName, meta);
       announce(`${itemName}: ${result.qty}`);
-      const targetAction = result.qty >= store.max ? 'decrement' : 'increment';
+      const targetAction = result.qty >= itemMax ? 'decrement' : 'increment';
       drawer
         .querySelector<HTMLElement>(
           `[data-drawer-action="${targetAction}"][data-item-name="${CSS.escape(itemName)}"]`
         )
         ?.focus();
     } else if (action === 'decrement') {
-      const nextQty = store.decrement(itemName, { source: 'drawer' });
+      const nextQty = store.decrement(itemName, meta);
       announce(`${itemName}: ${nextQty}`);
       const targetAction = nextQty <= store.min ? 'increment' : 'decrement';
       drawer
@@ -665,7 +729,7 @@ export function initBasketDrawer({
         )
         ?.focus();
     } else if (action === 'remove') {
-      store.remove(itemName, { source: 'drawer' });
+      store.remove(itemName, meta);
       announce(`Removed ${itemName} from basket.`);
       const nextRemove = drawer.querySelector<HTMLElement>(
         '[data-drawer-action="remove"]'

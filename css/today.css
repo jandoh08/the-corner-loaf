@@ -484,6 +484,37 @@
   font-size: var(--text-base);
 }
 
+.product-dialog-variant {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.product-dialog-variant[hidden] {
+  display: none;
+}
+
+.product-dialog-variant legend {
+  flex-basis: 100%;
+  margin-bottom: var(--space-1);
+  color: var(--secondary-color);
+  font-weight: 700;
+}
+
+.product-dialog-variant label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  cursor: pointer;
+}
+
+.product-dialog-variant input {
+  accent-color: var(--primary-color);
+}
+
 .product-dialog-actions {
   display: flex;
   justify-content: flex-end;

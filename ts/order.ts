@@ -2,6 +2,7 @@ import { createBasketStore } from './basket.js';
 import {
   type BakeDay,
   type BakeItem,
+  type BakeVariant,
   type Weekday,
   bakeDays,
   getBakeDays,
@@ -17,12 +18,12 @@ import {
   createAccessiblePrice,
   createWhatsAppLink,
   findBakeItem,
+  formatCurrency,
   formatDayList,
-  formatPrice,
   formatSlotTime,
   getAvailableToday,
   getBakeryNow,
-  getItemsForDay,
+  getPreOrderItemsForDay,
   isBeforeClosingToday,
   validateCustomerName,
 } from './helpers.js';
@@ -88,7 +89,9 @@ function populateSelect(
 }
 
 function spokenPrice(product: BakeItem): string {
-  const { amount, unitLabel } = getBakeItemPrice(product);
+  const variant =
+    product.pricing.kind === 'slice-and-loaf' ? 'slice' : undefined;
+  const { amount, unitLabel } = getBakeItemPrice(product, variant);
   return `${amount} cedis${unitLabel ? ` per ${unitLabel}` : ''}`;
 }
 
@@ -121,13 +124,14 @@ function getTimeSlots(day: Weekday, after = 0): SelectOption[] {
 
 function getUpcomingDays(
   weekday: Weekday,
-  includeNextSameDay = false
+  includeNextSameDay = false,
+  minNoticeDays = 1
 ): DayOption[] {
   const todayIndex = weekdays.indexOf(weekday);
   const maxOffset = includeNextSameDay ? 7 : 6;
   const days: DayOption[] = [];
 
-  for (let offset = 1; offset <= maxOffset; offset += 1) {
+  for (let offset = minNoticeDays; offset <= maxOffset; offset += 1) {
     const day = weekdays[(todayIndex + offset) % weekdays.length];
     if (!day || day === 'Sunday') continue;
 
@@ -313,6 +317,30 @@ export function initOrderForm({
   const getSelectedProduct = (): BakeItem | null =>
     findBakeItem(itemSelect.value);
 
+  const getEffectiveMax = (): number => {
+    const product = getSelectedProduct();
+    if (!product) return max;
+    return product.preOrder.available
+      ? Math.min(max, product.preOrder.maxQuantity)
+      : max;
+  };
+
+  const getEffectiveMinNotice = (): 1 | 2 | 3 => {
+    const selectedProduct = getSelectedProduct();
+    if (selectedProduct?.preOrder.available) {
+      return selectedProduct.preOrder.minNoticeDays;
+    }
+
+    const basketNotices = basket
+      .getEntries()
+      .map(({ product }) =>
+        product.preOrder.available ? product.preOrder.minNoticeDays : 1
+      );
+    return basketNotices.length > 0
+      ? (Math.max(...basketNotices) as 1 | 2 | 3)
+      : 1;
+  };
+
   const parseQuantity = (): QuantityCheck => {
     if (quantity.validity?.badInput) {
       return { valid: false, value: NaN, reason: 'range' };
@@ -325,7 +353,8 @@ export function initOrderForm({
       return { valid: false, value: parsed, reason: 'range' };
     }
 
-    if (parsed > max) {
+    const effectiveMax = getEffectiveMax();
+    if (parsed > effectiveMax) {
       return { valid: false, value: parsed, reason: 'max' };
     }
 
@@ -344,7 +373,7 @@ export function initOrderForm({
 
     if (isBakeDay(daySelect.value)) {
       return {
-        items: getItemsForDay(daySelect.value),
+        items: getPreOrderItemsForDay(daySelect.value),
         dayLabel: `on ${daySelect.value}`,
       };
     }
@@ -352,16 +381,22 @@ export function initOrderForm({
     return null;
   };
 
-  const createSummaryRow = (product: BakeItem, qty: number): HTMLLIElement => {
+  const createSummaryRow = (
+    product: BakeItem,
+    qty: number,
+    variant?: 'slice' | 'loaf'
+  ): HTMLLIElement => {
     const row = document.createElement('li');
     row.className = 'order-basket-item';
     row.dataset.basketItem = product.name;
 
     const label = document.createElement('span');
     label.className = 'order-basket-item-name';
-    label.textContent = `${qty} × ${product.name}`;
+    label.textContent = variant
+      ? `${qty} × ${product.name} (${variant})`
+      : `${qty} × ${product.name}`;
 
-    const { amount } = getBakeItemPrice(product);
+    const { amount } = getBakeItemPrice(product, variant);
     const subtotalEl = createAccessiblePrice(amount * qty, {
       className: 'order-basket-subtotal',
     });
@@ -382,8 +417,8 @@ export function initOrderForm({
       const list = document.createElement('ul');
       list.className = 'order-basket-list';
 
-      entries.forEach(({ product, qty }) => {
-        list.appendChild(createSummaryRow(product, qty));
+      entries.forEach(({ product, qty, variant }) => {
+        list.appendChild(createSummaryRow(product, qty, variant));
       });
 
       const headerRow = document.createElement('div');
@@ -436,7 +471,7 @@ export function initOrderForm({
         ')'
       );
       summaryBody.replaceChildren(detail);
-      summaryTotal.textContent = `Enter a quantity between ${min} and ${max} to see total.`;
+      summaryTotal.textContent = `Enter a quantity between ${min} and ${getEffectiveMax()} to see total.`;
       return;
     }
 
@@ -529,7 +564,7 @@ export function initOrderForm({
     if (isTodayOrder()) {
       products = getAvailableToday(now);
     } else if (isBakeDay(daySelect.value)) {
-      products = getItemsForDay(daySelect.value);
+      products = getPreOrderItemsForDay(daySelect.value);
     } else {
       placeholder = 'Choose a collection day';
     }
@@ -592,7 +627,7 @@ export function initOrderForm({
     refill(
       daySelect,
       'Select a day',
-      getUpcomingDays(now.weekday, !todayAvailable)
+      getUpcomingDays(now.weekday, !todayAvailable, getEffectiveMinNotice())
     );
     updateType(now, { reconcile: false });
     syncAddMoreToggle({ collapseIfPopulated: true });
@@ -613,7 +648,7 @@ export function initOrderForm({
       refill(
         daySelect,
         'Select a day',
-        getUpcomingDays(now.weekday, !todayAvailable)
+        getUpcomingDays(now.weekday, !todayAvailable, getEffectiveMinNotice())
       );
     }
 
@@ -642,7 +677,7 @@ export function initOrderForm({
   const clampQuantityValue = (rawValue: string | number): number => {
     const value = Math.trunc(Number(rawValue));
     if (!Number.isFinite(value) || value < min) return min;
-    return Math.min(max, value);
+    return Math.min(getEffectiveMax(), value);
   };
 
   const applyClampedQuantity = (rawValue: string | number): void => {
@@ -913,16 +948,20 @@ export function initOrderForm({
 
     const quantityCheck = parseQuantity();
     if (!quantityCheck.valid) {
+      const effectiveMax = getEffectiveMax();
       const quantityError =
         quantityCheck.reason === 'max'
-          ? `The most you can order here is ${max} per order. For more, send us a message.`
-          : `Please enter a whole number between ${min} and ${max}.`;
+          ? `The most you can order here is ${effectiveMax} per order. For more, send us a message.`
+          : `Please enter a whole number between ${min} and ${effectiveMax}.`;
       showOrderError(quantity, quantityError);
       return;
     }
 
     const result = basket.add(selectedProduct.name, quantityCheck.value, {
       source: 'order-form',
+      ...(selectedProduct.pricing.kind === 'slice-and-loaf'
+        ? { variant: 'slice' }
+        : {}),
     });
     clearFieldError(itemSelect);
     clearFieldError(quantity);
@@ -932,11 +971,11 @@ export function initOrderForm({
 
     if (result.alreadyAtMax) {
       showOrderStatus(
-        `${selectedProduct.name} is already at the maximum of ${max} per order.`
+        `${selectedProduct.name} is already at the maximum of ${getEffectiveMax()} per order.`
       );
     } else if (result.capped) {
       showOrderStatus(
-        `Updated ${selectedProduct.name} to the maximum of ${max} per order.`
+        `Updated ${selectedProduct.name} to the maximum of ${getEffectiveMax()} per order.`
       );
     } else if (result.incremented) {
       showOrderStatus(
@@ -997,7 +1036,11 @@ export function initOrderForm({
     }
 
     const today = isTodayOrder();
-    const validUpcomingDays = getUpcomingDays(now.weekday, !todayAvailable);
+    const validUpcomingDays = getUpcomingDays(
+      now.weekday,
+      !todayAvailable,
+      getEffectiveMinNotice()
+    );
     const hasValidPreorderDay = validUpcomingDays.some(
       (option) => option.value === daySelect.value
     );
@@ -1069,32 +1112,50 @@ export function initOrderForm({
       return;
     }
 
-    const finalLines = new Map();
-    basket.getEntries().forEach(({ product, qty }) => {
-      finalLines.set(product.name, qty);
+    const finalLines = new Map<
+      string,
+      { qty: number; variant?: BakeVariant }
+    >();
+    basket.getEntries().forEach(({ product, qty, variant }) => {
+      const key = variant ? `${product.name}::${variant}` : product.name;
+      finalLines.set(key, variant ? { qty, variant } : { qty });
     });
 
     if (basket.size === 0 && selectedProduct) {
       const quantityCheck = parseQuantity();
       if (!quantityCheck.valid) {
+        const effectiveMax = getEffectiveMax();
         const quantityError =
           quantityCheck.reason === 'max'
-            ? `The most you can order here is ${max} per order. For more, send us a message.`
-            : `Please enter a whole number between ${min} and ${max}.`;
+            ? `The most you can order here is ${effectiveMax} per order. For more, send us a message.`
+            : `Please enter a whole number between ${min} and ${effectiveMax}.`;
         showOrderError(quantity, quantityError);
         return;
       }
 
-      finalLines.set(selectedProduct.name, quantityCheck.value);
+      const variant =
+        selectedProduct.pricing.kind === 'slice-and-loaf' ? 'slice' : undefined;
+      const key = variant
+        ? `${selectedProduct.name}::${variant}`
+        : selectedProduct.name;
+      finalLines.set(
+        key,
+        variant
+          ? { qty: quantityCheck.value, variant }
+          : { qty: quantityCheck.value }
+      );
     }
 
     const allowed = getAllowedItemsForActiveDay(now);
     const allowedNames = new Set(
       (allowed?.items ?? []).map((product) => product.name)
     );
-    const unavailable = Array.from(finalLines.keys()).filter(
-      (itemName) => !allowedNames.has(itemName)
-    );
+    const unavailable: string[] = Array.from(finalLines.keys())
+      .map((key) => key.split('::')[0])
+      .filter(
+        (itemName): itemName is string =>
+          itemName !== undefined && !allowedNames.has(itemName)
+      );
     if (unavailable.length > 0) {
       basket.reconcileAllowed(allowedNames, { source: 'submit-guard' });
       showScheduleNotice(
@@ -1113,13 +1174,16 @@ export function initOrderForm({
 
     let grandTotal = 0;
     const itemLines: string[] = [];
-    finalLines.forEach((qty, itemName) => {
+    finalLines.forEach(({ qty, variant }, key) => {
+      const itemName = key.split('::')[0] ?? key;
       const product = findBakeItem(itemName);
       if (!product) return;
-      const lineTotal = getBakeItemPrice(product).amount * qty;
+      const lineTotal = getBakeItemPrice(product, variant).amount * qty;
       grandTotal += lineTotal;
+      const label = variant ? `${product.name} (${variant})` : product.name;
+      const unitPrice = getBakeItemPrice(product, variant);
       itemLines.push(
-        `  - ${qty} × ${product.name} (${formatPrice(product)}) = GH₵ ${lineTotal}`
+        `  - ${qty} × ${label} (${formatCurrency(unitPrice.amount, unitPrice.unitLabel)}) = GH₵ ${lineTotal}`
       );
     });
 
