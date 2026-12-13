@@ -1,10 +1,12 @@
 import {
   type Allergen,
+  type DietaryPreference,
   type BakeItem,
   type Weekday,
   ALL_BAKES,
   bakeDays,
   bakeItems,
+  dietaryPreferences,
   getBakeDays,
   getBakeItemPrice,
 } from './data.js';
@@ -357,7 +359,8 @@ function renderDay(
   basketStore: BasketStore | null | undefined,
   pendingSelections: Map<string, number>,
   addedFeedback: Map<string, number>,
-  excludedAllergens: ReadonlySet<Allergen>
+  excludedAllergens: ReadonlySet<Allergen>,
+  selectedDietaryPreferences: ReadonlySet<DietaryPreference>
 ): number {
   const isAll = day === ALL_BAKES;
 
@@ -407,13 +410,16 @@ function renderDay(
 
   const visibleItems = items.filter(
     (product) =>
-      !product.allergens.some((allergen) => excludedAllergens.has(allergen))
+      !product.allergens.some((allergen) => excludedAllergens.has(allergen)) &&
+      Array.from(selectedDietaryPreferences).every((preference) =>
+        product.dietaryPreferences.includes(preference)
+      )
   );
 
   if (visibleItems.length === 0) {
     elements.products.replaceChildren(
       createEmptyMenuItem(
-        'No bakes match your selected allergen filters. Adjust your filters to see more.'
+        'No bakes match your selected filters. Adjust your filters to see more.'
       )
     );
     return 0;
@@ -439,18 +445,18 @@ function describeDay(
   day: MenuDay,
   today: Weekday,
   itemCount: number,
-  hasAllergenFilters: boolean
+  hasFilters: boolean
 ): string {
   if (itemCount === 0) {
-    return hasAllergenFilters
-      ? `${day}: no bakes match your allergen filters`
+    return hasFilters
+      ? `${day}: no bakes match your selected filters`
       : `${day}: nothing scheduled`;
   }
 
   const countStr = `${itemCount} ${itemCount === 1 ? 'bake' : 'bakes'}`;
   const label = day === ALL_BAKES ? 'All bakes' : day;
 
-  return `${label}${day === today ? ' (today)' : ''}: ${countStr}${hasAllergenFilters ? ' after allergen filters' : ''}`;
+  return `${label}${day === today ? ' (today)' : ''}: ${countStr}${hasFilters ? ' after menu filters' : ''}`;
 }
 
 function updateTodayMarker(
@@ -489,6 +495,7 @@ export function initBakes({
   const allergenFilterTrigger =
     allergenFilter?.querySelector<HTMLElement>('summary');
   const excludedAllergens = new Set<Allergen>();
+  const selectedDietaryPreferences = new Set<DietaryPreference>();
   const availableAllergens = getAvailableAllergens();
 
   if (allergenFilter) {
@@ -514,6 +521,29 @@ export function initBakes({
         })
       );
       allergenFilter.hidden = availableAllergens.length === 0;
+    }
+
+    const dietaryOptions = allergenFilter.querySelector<HTMLElement>(
+      '#dietary-filter-options'
+    );
+    if (dietaryOptions) {
+      dietaryOptions.replaceChildren(
+        ...dietaryPreferences.map((preference) => {
+          const label = document.createElement('label');
+          label.className = 'dietary-filter-option';
+
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.value = preference;
+          input.dataset.dietaryPreference = preference;
+
+          const text = document.createElement('span');
+          text.textContent = preference;
+
+          label.append(input, text);
+          return label;
+        })
+      );
     }
   }
 
@@ -597,7 +627,8 @@ export function initBakes({
       basketStore,
       pendingSelections,
       addedFeedback,
-      excludedAllergens
+      excludedAllergens,
+      selectedDietaryPreferences
     );
     updateTodayMarker(elements.pills, day, today);
 
@@ -829,7 +860,7 @@ export function initBakes({
         selectedDay,
         today,
         itemCount,
-        excludedAllergens.size > 0
+        excludedAllergens.size > 0 || selectedDietaryPreferences.size > 0
       );
     }
 
@@ -1014,20 +1045,34 @@ export function initBakes({
   allergenFilter?.addEventListener('change', (event) => {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
+
     const allergen = availableAllergens.find(
       (candidate) => candidate === input.value
     );
-    if (!allergen) return;
-
-    if (input.checked) {
-      excludedAllergens.add(allergen);
+    if (allergen) {
+      if (input.checked) {
+        excludedAllergens.add(allergen);
+      } else {
+        excludedAllergens.delete(allergen);
+      }
     } else {
-      excludedAllergens.delete(allergen);
+      const preference = dietaryPreferences.find(
+        (candidate) => candidate === input.value
+      );
+      if (!preference) return;
+
+      if (input.checked) {
+        selectedDietaryPreferences.add(preference);
+      } else {
+        selectedDietaryPreferences.delete(preference);
+      }
     }
 
+    const activeFilterCount =
+      excludedAllergens.size + selectedDietaryPreferences.size;
     if (allergenFilterCount) {
-      allergenFilterCount.textContent = String(excludedAllergens.size);
-      allergenFilterCount.hidden = excludedAllergens.size === 0;
+      allergenFilterCount.textContent = String(activeFilterCount);
+      allergenFilterCount.hidden = activeFilterCount === 0;
     }
 
     const itemCount = showDay(selectedDay, { preservePending: true });
@@ -1036,7 +1081,7 @@ export function initBakes({
         selectedDay,
         today,
         itemCount,
-        excludedAllergens.size > 0
+        excludedAllergens.size > 0 || selectedDietaryPreferences.size > 0
       );
     }
   });
