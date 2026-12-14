@@ -29,16 +29,30 @@ The Corner Loaf is an artisanal neighbourhood bakery located on Boundary Road in
 
 ### Available Scripts
 
-| Script         | Command                | Description                                                           |
-| :------------- | :--------------------- | :-------------------------------------------------------------------- |
-| `dev`          | `npm run dev`          | Starts the Vite development server with Hot Module Replacement        |
-| `build`        | `npm run build`        | Builds the optimized production site into `dist/`                     |
-| `preview`      | `npm run preview`      | Locally serves the production build in `dist/`                        |
-| `lint:js`      | `npm run lint:js`      | Runs ESLint on JavaScript files (--max-warnings 0)                    |
-| `lint:css`     | `npm run lint:css`     | Runs Stylelint on CSS files                                           |
-| `lint`         | `npm run lint`         | Runs both ESLint and Stylelint                                        |
-| `format`       | `npm run format`       | Formats all supported files using Prettier                            |
-| `format:check` | `npm run format:check` | Checks code formatting against Prettier rules without modifying files |
+| Script         | Command                | Description                                                                     |
+| :------------- | :--------------------- | :------------------------------------------------------------------------------ |
+| `dev`          | `npm run dev`          | Starts the Vite development server with Hot Module Replacement                  |
+| `build`        | `npm run build`        | Runs strict TypeScript validation, then builds the production site into `dist/` |
+| `preview`      | `npm run preview`      | Locally serves the production build in `dist/`                                  |
+| `typecheck`    | `npm run typecheck`    | Runs strict TypeScript validation without emitting JavaScript                   |
+| `lint:js`      | `npm run lint:js`      | Runs ESLint on JavaScript and TypeScript files (`--max-warnings 0`)             |
+| `lint:css`     | `npm run lint:css`     | Runs Stylelint on CSS files                                                     |
+| `lint`         | `npm run lint`         | Runs TypeScript, ESLint and Stylelint checks                                    |
+| `format`       | `npm run format`       | Formats supported files using Prettier                                          |
+| `format:check` | `npm run format:check` | Checks Prettier formatting without modifying files                              |
+
+## Project structure
+
+The application source is organized into modular TypeScript files under `ts/`.
+`ts/script.ts` is the Vite entry point; `ts/types.ts` defines menu and order
+types, `ts/data.ts` is the structured menu and opening-hours source of truth,
+and `ts/helpers.ts` contains shared schedule and validation logic.
+`ts/today.ts`, `ts/order.ts`, `ts/basket.ts`, and the other modules render,
+validate and synchronize the customer-facing features.
+
+[`tsconfig.json`](tsconfig.json) enables strict checks for the `ts/` source,
+including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. Vite
+compiles the TypeScript modules for the browser; no `js/` source folder is used.
 
 ---
 
@@ -64,4 +78,4 @@ The project documentation is organised by module:
 
 - **Module 5 (EE05) — TypeScript Fundamentals & Menu Data Modeling**<br>
   👉 **[docs/ee05/ee05.md](docs/ee05/ee05.md)**<br>
-  Covers the TypeScript menu model, pre-order behavior, menu filters, responsive layout fixes, field validation, basket-confirmed ordering, and screenshots.
+  Covers the strict TypeScript migration, typed menu source of truth, runtime quantity guards, pre-order behavior, menu filters, responsive layout fixes, field validation, basket-confirmed ordering, and screenshots.
