@@ -199,7 +199,7 @@ export const PHONE_DISPLAY = '0551 000 000';
 
 type DailyHours = { open: number; close: number };
 
-export const openingHours: Record<string, DailyHours | null> = {
+export const openingHours: Record<Weekday, DailyHours | null> = {
   Sunday: null,
   Monday: { open: 7, close: 17 },
   Tuesday: { open: 7, close: 17 },
