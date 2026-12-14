@@ -1,56 +1,59 @@
+import { ALL_BAKES, bakeDays, bakeItems } from './data';
 import {
-  type Allergen,
-  type DietaryFilter,
-  type BakeItem,
-  type Weekday,
-  ALL_BAKES,
-  bakeDays,
-  bakeItems,
-  dietaryFilters,
-  getBakeDays,
-  getBakeItemPrice,
-  getProductMax,
-  matchesDietaryFilter,
-} from './data.js';
-import type { BasketStore } from './basket.js';
-import type { BakeryTime } from './helpers.js';
-import {
-  createAccessiblePrice,
+  createAccessibleBakePrice,
   createStepperIcon,
   findBakeItem,
+  formatCurrency,
+  formatBakeSchedule,
   formatDayList,
   getBakeryNow,
   getDefaultDay,
   getItemsForDay,
   getNextBakeDay,
   getOpenStatusSentence,
+  getProductMax,
+  isBakeItemActiveOnDate,
   isBeforeClosingToday,
-} from './helpers.js';
+  isItemAvailableOnDay,
+  type BakeryNow,
+  type NowInput,
+} from './helpers';
+import type { BakeDay, BakeItem } from './types';
 
-const ADDED_FEEDBACK_MS = 1200;
+export type SelectableDay = BakeDay | typeof ALL_BAKES;
 
-type MenuDay = Weekday | typeof ALL_BAKES;
+export type MenuFilter =
+  'all' | 'preorder' | 'dairy-free' | 'egg-free' | 'vegetarian' | 'vegan';
 
-interface BasketControlOptions {
-  day: MenuDay;
-  today: Weekday;
-  todayAvailable: boolean;
-  inBasketQty: number;
-  pendingQty: number;
-  justAdded: boolean;
-  max: number;
+export interface BasketChangeMeta {
+  type?: string;
+  itemName?: string;
+  removed?: string[];
+  source?: string;
+  day?: string | null;
 }
 
-interface ProductCardOptions {
-  day: MenuDay;
-  today: Weekday;
-  todayAvailable: boolean;
-  basketStore: BasketStore | null | undefined;
-  pendingSelections: Map<string, number>;
-  addedFeedback: Map<string, number>;
+export interface BasketStore {
+  readonly max: number;
+  readonly size: number;
+  getQty(itemName: string): number;
+  getTotalCount(): number;
+  add(
+    itemName: string,
+    qty: number,
+    options?: { source?: string; day?: string | null }
+  ): { added: boolean; alreadyAtMax?: boolean };
+  subscribe(listener: (meta?: BasketChangeMeta) => void): () => void;
 }
 
-interface BakesElements {
+export interface InitBakesOptions {
+  basketStore?: BasketStore;
+  onFirstBasketAdd?: (info: { itemName: string; day: string | null }) => void;
+  onAnnounce?: (message: string) => void;
+  canOrderToday?: (now?: NowInput) => boolean;
+}
+
+interface TodayElements {
   pills: HTMLElement;
   products: HTMLElement;
   label: HTMLElement | null;
@@ -59,61 +62,120 @@ interface BakesElements {
   statusSpoken: HTMLElement | null;
 }
 
-function getAvailableAllergens(): Allergen[] {
-  return Array.from(new Set(bakeItems.flatMap((item) => item.allergens)));
+const ADDED_FEEDBACK_MS = 1200;
+
+const MENU_FILTERS: readonly { id: MenuFilter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'preorder', label: 'Pre-orderable' },
+  { id: 'dairy-free', label: 'Dairy-free' },
+  { id: 'egg-free', label: 'Egg-free' },
+  { id: 'vegetarian', label: 'Vegetarian' },
+  { id: 'vegan', label: 'Vegan' },
+];
+
+function isSelectableDay(value: string): value is SelectableDay {
+  return value === ALL_BAKES || bakeDays.some((day) => day === value);
 }
 
-function createEmptyMenuItem(message: string): HTMLLIElement {
-  const item = document.createElement('li');
-  item.className = 'today-empty-item';
-
-  const text = document.createElement('p');
-  text.className = 'today-empty';
-  text.textContent = message;
-  item.appendChild(text);
-
-  return item;
+function isMenuFilter(value: string): value is MenuFilter {
+  return MENU_FILTERS.some((filter) => filter.id === value);
 }
 
-interface BasketSelection {
-  itemName: string;
-  day: string | null;
+function matchesMenuFilter(product: BakeItem, filter: MenuFilter): boolean {
+  switch (filter) {
+    case 'all':
+      return true;
+    case 'preorder':
+      return product.preOrder.available;
+    case 'dairy-free':
+      return !product.allergens.includes('Dairy');
+    case 'egg-free':
+      return !product.allergens.includes('Eggs');
+    case 'vegetarian':
+      return product.dietaryPreferences?.includes('Vegetarian') ?? false;
+    case 'vegan':
+      return (
+        (product.dietaryPreferences?.includes('Vegan') ?? false) &&
+        !product.allergens.includes('Dairy') &&
+        !product.allergens.includes('Eggs')
+      );
+  }
 }
 
-interface InitBakesOptions {
-  basketStore?: BasketStore | null;
-  onFirstBasketAdd?: (selection: BasketSelection) => void;
-  onAnnounce?: (message: string) => void;
-  canOrderToday?: (now: BakeryTime) => boolean;
-}
+function createFilterBar(activeFilter: MenuFilter): HTMLDivElement {
+  const group = document.createElement('div');
+  group.className = 'menu-filters';
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', 'Filter bakes by pre-order or allergens');
 
-interface BakesController {
-  refreshTimeState(now?: BakeryTime): void;
-}
+  MENU_FILTERS.forEach(({ id, label }) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'menu-filter-btn';
+    btn.dataset.menuFilter = id;
+    btn.setAttribute('aria-pressed', String(id === activeFilter));
+    btn.textContent = label;
+    group.appendChild(btn);
+  });
 
-function getBasketProductQty(
-  basketStore: BasketStore,
-  product: BakeItem
-): number {
-  return product.pricing.kind === 'slice-and-loaf'
-    ? basketStore.getQty(product.name, 'slice')
-    : basketStore.getQty(product.name);
+  return group;
 }
 
 function createScheduleTag(product: BakeItem): HTMLSpanElement {
   const tag = document.createElement('span');
   tag.className = 'product-tag';
-  const days = getBakeDays(product);
 
-  if (days.length === bakeDays.length) {
-    tag.textContent = 'Baked every day (Monday to Saturday)';
-  } else if (days.length === 1) {
-    tag.textContent = `${days[0]}s only`;
-  } else {
-    tag.textContent = `Baked: ${formatDayList(days)}`;
+  switch (product.schedule.kind) {
+    case 'daily':
+      tag.textContent = 'Baked every day (Monday to Saturday)';
+      break;
+    case 'specific-days':
+      tag.textContent =
+        product.schedule.days.length === 1
+          ? `${product.schedule.days[0]}s only`
+          : `Baked: ${formatDayList(product.schedule.days)}`;
+      break;
+    case 'seasonal': {
+      const daysText =
+        product.schedule.days === 'daily'
+          ? 'Monday to Saturday'
+          : formatDayList(product.schedule.days);
+      tag.textContent = `${product.schedule.season}: ${daysText}`;
+      break;
+    }
   }
 
   return tag;
+}
+
+function createProductDialogPrice(product: BakeItem): HTMLSpanElement {
+  if (product.pricing.kind === 'single') {
+    return createAccessibleBakePrice(product, 'product-price');
+  }
+
+  const container = document.createElement('span');
+  container.className = 'product-price product-dialog-price';
+
+  const lines = document.createElement('span');
+  lines.className = 'product-dialog-price-lines';
+  lines.setAttribute('aria-hidden', 'true');
+
+  const slicePrice = document.createElement('span');
+  slicePrice.className = 'product-dialog-price-line';
+  slicePrice.textContent = formatCurrency(product.pricing.slicePrice, 'slice');
+
+  const loafPrice = document.createElement('span');
+  loafPrice.className = 'product-dialog-price-line';
+  loafPrice.textContent = formatCurrency(product.pricing.loafPrice, 'loaf');
+
+  lines.append(slicePrice, loafPrice);
+
+  const accessiblePrice = document.createElement('span');
+  accessiblePrice.className = 'sr-only';
+  accessiblePrice.textContent = `${product.pricing.slicePrice} Ghana cedis per slice, or ${product.pricing.loafPrice} Ghana cedis per loaf`;
+
+  container.append(lines, accessiblePrice);
+  return container;
 }
 
 function createBasketControl(
@@ -126,16 +188,23 @@ function createBasketControl(
     pendingQty,
     justAdded,
     max,
-  }: BasketControlOptions
+  }: {
+    day: SelectableDay;
+    today: BakeryNow['weekday'];
+    todayAvailable: boolean;
+    inBasketQty: number;
+    pendingQty: number;
+    justAdded: boolean;
+    max: number;
+  }
 ): HTMLElement {
   const isAll = day === ALL_BAKES;
-  const productDays = getBakeDays(product);
   const isOrderToday = isAll
-    ? todayAvailable && today !== 'Sunday' && productDays.includes(today)
+    ? todayAvailable && isItemAvailableOnDay(product, today)
     : day === today && todayAvailable;
   const targetDay = isAll ? (isOrderToday ? today : '') : day;
-  const productMax = getProductMax(product, max);
-  const remaining = Math.max(0, productMax - inBasketQty);
+  const itemMax = getProductMax(product, max);
+  const remaining = Math.max(0, itemMax - inBasketQty);
 
   if (justAdded) {
     const confirmedBtn = document.createElement('button');
@@ -208,7 +277,7 @@ function createBasketControl(
 
   if (remaining === 0) {
     button.disabled = true;
-    button.textContent = `Max in basket (${productMax})`;
+    button.textContent = `Max in basket (${itemMax})`;
     return button;
   }
 
@@ -229,7 +298,14 @@ function createProductCard(
     basketStore,
     pendingSelections,
     addedFeedback,
-  }: ProductCardOptions
+  }: {
+    day: SelectableDay;
+    today: BakeryNow['weekday'];
+    todayAvailable: boolean;
+    basketStore: BasketStore | undefined;
+    pendingSelections: Map<string, number>;
+    addedFeedback: Map<string, ReturnType<typeof setTimeout>>;
+  }
 ): HTMLLIElement {
   const item = document.createElement('li');
   item.className = 'product-item';
@@ -264,20 +340,7 @@ function createProductCard(
   detailsButton.textContent = product.name;
   name.appendChild(detailsButton);
 
-  let price: HTMLElement;
-  if (product.pricing.kind === 'slice-and-loaf') {
-    const slice = getBakeItemPrice(product, 'slice');
-    const loaf = getBakeItemPrice(product, 'loaf');
-    price = document.createElement('span');
-    price.className = 'product-price product-price--variants';
-    price.textContent = `GH₵ ${slice.amount} slice · GH₵ ${loaf.amount} loaf`;
-  } else {
-    const { amount, unitLabel } = getBakeItemPrice(product);
-    price = createAccessiblePrice(amount, {
-      ...(unitLabel ? { unit: unitLabel } : {}),
-      className: 'product-price',
-    });
-  }
+  const price = createAccessibleBakePrice(product, 'product-price');
 
   header.append(name, price);
 
@@ -285,12 +348,22 @@ function createProductCard(
   description.className = 'product-description';
   description.textContent = product.description;
 
-  const footer = document.createElement('div');
-  footer.className = 'product-footer';
+  const tags = document.createElement('div');
+  tags.className = 'product-tags';
 
   if (day === ALL_BAKES) {
-    footer.appendChild(createScheduleTag(product));
+    tags.appendChild(createScheduleTag(product));
   }
+
+  if (!product.preOrder.available) {
+    const walkInTag = document.createElement('span');
+    walkInTag.className = 'product-tag';
+    walkInTag.textContent = 'Walk-in only';
+    tags.appendChild(walkInTag);
+  }
+
+  const footer = document.createElement('div');
+  footer.className = 'product-footer';
 
   const detailsCue = document.createElement('span');
   detailsCue.className = 'product-details-cue';
@@ -306,7 +379,7 @@ function createProductCard(
       day,
       today,
       todayAvailable,
-      inBasketQty: basketStore ? getBasketProductQty(basketStore, product) : 0,
+      inBasketQty: basketStore ? basketStore.getQty(product.name) : 0,
       pendingQty: pendingSelections.get(product.name) ?? 0,
       justAdded: addedFeedback.has(product.name),
       max: basketStore ? basketStore.max : 10,
@@ -315,14 +388,16 @@ function createProductCard(
 
   footer.appendChild(controlSlot);
 
-  details.append(header, description, footer);
+  details.append(header, description);
+  if (tags.hasChildNodes()) details.appendChild(tags);
+  details.appendChild(footer);
   card.append(image, details);
   item.appendChild(card);
   return item;
 }
 
 function createDayPill(
-  day: MenuDay,
+  day: SelectableDay,
   { isToday, isSelected }: { isToday: boolean; isSelected: boolean }
 ): HTMLLabelElement {
   const label = document.createElement('label');
@@ -360,29 +435,30 @@ function createDayPill(
     marker.setAttribute('aria-hidden', 'true');
     marker.textContent = 'Today';
 
-    text.append(marker);
+    text.appendChild(marker);
   }
 
   label.append(input, text);
   return label;
 }
 
-function getDayItems(day: MenuDay): BakeItem[] {
-  return day === ALL_BAKES ? bakeItems : getItemsForDay(day);
+function getDayItems(day: SelectableDay): readonly BakeItem[] {
+  return day === ALL_BAKES
+    ? bakeItems.filter((product) => isBakeItemActiveOnDate(product))
+    : getItemsForDay(day);
 }
 
 function renderDay(
-  day: MenuDay,
-  today: Weekday,
+  day: SelectableDay,
+  today: BakeryNow['weekday'],
   todayAvailable: boolean,
-  items: BakeItem[],
-  elements: BakesElements,
-  basketStore: BasketStore | null | undefined,
+  items: readonly BakeItem[],
+  activeFilter: MenuFilter,
+  elements: TodayElements,
+  basketStore: BasketStore | undefined,
   pendingSelections: Map<string, number>,
-  addedFeedback: Map<string, number>,
-  excludedAllergens: ReadonlySet<Allergen>,
-  selectedDietaryPreferences: ReadonlySet<DietaryFilter>
-): number {
+  addedFeedback: Map<string, ReturnType<typeof setTimeout>>
+): void {
   const isAll = day === ALL_BAKES;
 
   if (elements.label) {
@@ -408,46 +484,43 @@ function renderDay(
   }
 
   if (items.length === 0) {
-    const nextDay =
-      day === ALL_BAKES || day === 'Sunday' ? null : getNextBakeDay(day);
-    if (isAll) {
-      elements.products.replaceChildren(
-        createEmptyMenuItem('No bakes are scheduled this week.')
-      );
-    } else if (nextDay) {
-      elements.products.replaceChildren(
-        createEmptyMenuItem(
-          `Nothing is scheduled for ${day}. The next bakes are on ${nextDay}.`
-        )
-      );
+    const empty = document.createElement('div');
+    empty.className = 'today-empty';
+
+    const message = document.createElement('p');
+    if (activeFilter !== 'all') {
+      const filterLabel =
+        MENU_FILTERS.find((f) => f.id === activeFilter)?.label.toLowerCase() ??
+        activeFilter;
+      message.textContent = isAll
+        ? `No ${filterLabel} bakes are on the menu right now.`
+        : `No ${filterLabel} bakes are scheduled for ${day}.`;
+
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'menu-filter-reset';
+      resetBtn.dataset.resetFilter = 'true';
+      resetBtn.textContent = 'Show all bakes';
+
+      empty.append(message, resetBtn);
     } else {
-      elements.products.replaceChildren(
-        createEmptyMenuItem(`Nothing is scheduled for ${day}.`)
-      );
+      const nextDay = day === ALL_BAKES ? null : getNextBakeDay(day);
+      if (isAll) {
+        message.textContent = 'No bakes are scheduled this week.';
+      } else if (nextDay) {
+        message.textContent = `Nothing is scheduled for ${day}. The next bakes are on ${nextDay}.`;
+      } else {
+        message.textContent = `Nothing is scheduled for ${day}.`;
+      }
+      empty.appendChild(message);
     }
 
-    return 0;
-  }
-
-  const visibleItems = items.filter(
-    (product) =>
-      !product.allergens.some((allergen) => excludedAllergens.has(allergen)) &&
-      Array.from(selectedDietaryPreferences).every((preference) =>
-        matchesDietaryFilter(product, preference)
-      )
-  );
-
-  if (visibleItems.length === 0) {
-    elements.products.replaceChildren(
-      createEmptyMenuItem(
-        'No bakes match your selected filters. Adjust your filters to see more.'
-      )
-    );
-    return 0;
+    elements.products.replaceChildren(empty);
+    return;
   }
 
   elements.products.replaceChildren(
-    ...visibleItems.map((product) =>
+    ...items.map((product) =>
       createProductCard(product, {
         day,
         today,
@@ -458,32 +531,25 @@ function renderDay(
       })
     )
   );
-
-  return visibleItems.length;
 }
 
 function describeDay(
-  day: MenuDay,
-  today: Weekday,
-  itemCount: number,
-  hasFilters: boolean
+  day: SelectableDay,
+  today: BakeryNow['weekday'],
+  itemCount: number
 ): string {
-  if (itemCount === 0) {
-    return hasFilters
-      ? `${day}: no bakes match your selected filters`
-      : `${day}: nothing scheduled`;
-  }
+  if (itemCount === 0) return `${day}: nothing scheduled`;
 
   const countStr = `${itemCount} ${itemCount === 1 ? 'bake' : 'bakes'}`;
   const label = day === ALL_BAKES ? 'All bakes' : day;
 
-  return `${label}${day === today ? ' (today)' : ''}: ${countStr}${hasFilters ? ' after menu filters' : ''}`;
+  return `${label}${day === today ? ' (today)' : ''}: ${countStr}`;
 }
 
 function updateTodayMarker(
   pills: HTMLElement,
-  selectedDay: MenuDay,
-  today: Weekday
+  selectedDay: SelectableDay,
+  today: BakeryNow['weekday']
 ): void {
   const marker = pills.querySelector<HTMLElement>('.day-pill-today');
   if (marker) marker.hidden = selectedDay === today;
@@ -494,12 +560,14 @@ export function initBakes({
   onFirstBasketAdd,
   onAnnounce,
   canOrderToday = isBeforeClosingToday,
-}: InitBakesOptions = {}): BakesController | null {
+}: InitBakesOptions = {}): {
+  refreshTimeState: (now?: BakeryNow) => void;
+} | null {
   const pills = document.getElementById('day-pills');
   const products = document.getElementById('today-products');
   if (!pills || !products) return null;
 
-  const elements: BakesElements = {
+  const elements: TodayElements = {
     pills,
     products,
     label: document.getElementById('day-label'),
@@ -508,101 +576,24 @@ export function initBakes({
     statusSpoken: document.getElementById('bakes-note-spoken'),
   };
 
-  const allergenFilter =
-    document.querySelector<HTMLDetailsElement>('#allergen-filter');
-  const allergenFilterCount = allergenFilter?.querySelector<HTMLElement>(
-    '#allergen-filter-count'
-  );
-  const allergenFilterTrigger =
-    allergenFilter?.querySelector<HTMLElement>('summary');
-  const excludedAllergens = new Set<Allergen>();
-  const selectedDietaryPreferences = new Set<DietaryFilter>();
-  const availableAllergens = getAvailableAllergens();
-
-  if (allergenFilter) {
-    const options = allergenFilter.querySelector<HTMLElement>(
-      '#allergen-filter-options'
-    );
-    if (options) {
-      options.replaceChildren(
-        ...availableAllergens.map((allergen) => {
-          const label = document.createElement('label');
-          label.className = 'allergen-filter-option';
-
-          const input = document.createElement('input');
-          input.type = 'checkbox';
-          input.value = allergen;
-          input.dataset.allergen = allergen;
-
-          const text = document.createElement('span');
-          text.textContent = allergen;
-
-          label.append(input, text);
-          return label;
-        })
-      );
-      allergenFilter.hidden = availableAllergens.length === 0;
-    }
-
-    const dietaryOptions = allergenFilter.querySelector<HTMLElement>(
-      '#dietary-filter-options'
-    );
-    if (dietaryOptions) {
-      dietaryOptions.replaceChildren(
-        ...dietaryFilters.map((preference) => {
-          const label = document.createElement('label');
-          label.className = 'dietary-filter-option';
-
-          const input = document.createElement('input');
-          input.type = 'checkbox';
-          input.value = preference;
-          input.dataset.dietaryPreference = preference;
-
-          const text = document.createElement('span');
-          text.textContent = preference;
-
-          label.append(input, text);
-          return label;
-        })
-      );
-    }
-  }
-
-  document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || !allergenFilter?.open) return;
-    allergenFilter.open = false;
-    allergenFilterTrigger?.focus();
-  });
-
-  document.addEventListener('click', (event) => {
-    if (
-      !allergenFilter?.open ||
-      !(event.target instanceof Node) ||
-      allergenFilter.contains(event.target)
-    ) {
-      return;
-    }
-
-    allergenFilter.open = false;
-  });
-
   document.getElementById('today-loading')?.remove();
 
   const initialNow = getBakeryNow();
   let today = initialNow.weekday;
   let todayAvailable = Boolean(canOrderToday(initialNow));
   const { day: startDay, isToday } = getDefaultDay(initialNow);
-  let selectedDay: MenuDay = startDay;
+  let selectedDay: SelectableDay = startDay;
+  let activeFilter: MenuFilter = 'all';
   let showingDefaultNote = !isToday;
   const pendingSelections = new Map<string, number>();
-  const addedFeedback = new Map<string, number>();
+  const addedFeedback = new Map<string, ReturnType<typeof setTimeout>>();
 
-  const clearAddedFeedback = (): void => {
+  const clearAddedFeedback = () => {
     addedFeedback.forEach((timerId) => clearTimeout(timerId));
     addedFeedback.clear();
   };
 
-  const updateSpokenStatus = (now: BakeryTime = getBakeryNow()): void => {
+  const updateSpokenStatus = (now: BakeryNow = getBakeryNow()) => {
     if (!elements.statusSpoken) return;
     const spoken = [getOpenStatusSentence(now)];
     if (showingDefaultNote) spoken.push(`Showing ${selectedDay}'s bakes.`);
@@ -615,9 +606,9 @@ export function initBakes({
 
   updateSpokenStatus(initialNow);
 
-  const selectableDays: MenuDay[] = [...bakeDays, ALL_BAKES];
+  const selectableDays: SelectableDay[] = [...bakeDays, ALL_BAKES];
 
-  const renderPills = (): void => {
+  const renderPills = () => {
     elements.pills.replaceChildren(
       ...selectableDays.map((day) =>
         createDayPill(day, {
@@ -628,45 +619,60 @@ export function initBakes({
     );
   };
 
-  const showDay = (
-    day: MenuDay,
-    { preservePending = false }: { preservePending?: boolean } = {}
-  ): number => {
-    selectedDay = day;
-    if (!preservePending) {
-      pendingSelections.clear();
-      clearAddedFeedback();
-    }
-    const items = getDayItems(day);
+  const filterBar = createFilterBar(activeFilter);
+  const pickerContainer = elements.pills.closest('.day-picker');
+  if (pickerContainer) {
+    pickerContainer.after(filterBar);
+  } else {
+    elements.pills.after(filterBar);
+  }
 
-    const visibleItemCount = renderDay(
+  const syncFilterButtons = () => {
+    filterBar
+      .querySelectorAll<HTMLButtonElement>('[data-menu-filter]')
+      .forEach((btn) => {
+        btn.setAttribute(
+          'aria-pressed',
+          String(btn.dataset.menuFilter === activeFilter)
+        );
+      });
+  };
+
+  const showDay = (day: SelectableDay): number => {
+    selectedDay = day;
+    pendingSelections.clear();
+    clearAddedFeedback();
+    const items = getDayItems(day).filter((product) =>
+      matchesMenuFilter(product, activeFilter)
+    );
+
+    renderDay(
       day,
       today,
       todayAvailable,
       items,
+      activeFilter,
       elements,
       basketStore,
       pendingSelections,
-      addedFeedback,
-      excludedAllergens,
-      selectedDietaryPreferences
+      addedFeedback
     );
     updateTodayMarker(elements.pills, day, today);
 
-    return visibleItemCount;
+    return items.length;
   };
 
-  const syncCardControl = (itemName: string): void => {
+  const syncCardControl = (itemName: string) => {
     if (!basketStore) return;
-    const slot = elements.products.querySelector<HTMLElement>(
+    const slot = elements.products.querySelector(
       `[data-action-slot="${CSS.escape(itemName)}"]`
     );
     const product = findBakeItem(itemName);
     if (!slot || !product) return;
 
-    const inBasketQty = getBasketProductQty(basketStore, product);
-    const productMax = getProductMax(product, basketStore.max);
-    const remaining = Math.max(0, productMax - inBasketQty);
+    const inBasketQty = basketStore.getQty(itemName);
+    const itemMax = getProductMax(product, basketStore.max);
+    const remaining = Math.max(0, itemMax - inBasketQty);
     let pendingQty = pendingSelections.get(itemName) ?? 0;
     if (pendingQty > 0) {
       if (remaining === 0) {
@@ -686,12 +692,12 @@ export function initBakes({
         inBasketQty,
         pendingQty,
         justAdded: addedFeedback.has(itemName),
-        max: basketStore.max,
+        max: itemMax,
       })
     );
   };
 
-  const syncAllCardControls = (): void => {
+  const syncAllCardControls = () => {
     if (!basketStore) return;
     const slots =
       elements.products.querySelectorAll<HTMLElement>('[data-action-slot]');
@@ -704,14 +710,10 @@ export function initBakes({
   renderPills();
   showDay(startDay);
 
-  const dialog = document.querySelector<HTMLDialogElement>('#product-dialog');
+  const dialog = document.getElementById('product-dialog');
   const dialogTitle = document.getElementById('product-dialog-title');
-  const dialogClose = document.querySelector<HTMLButtonElement>(
-    '#product-dialog-close'
-  );
-  const dialogImage = document.querySelector<HTMLImageElement>(
-    '#product-dialog-image'
-  );
+  const dialogClose = document.getElementById('product-dialog-close');
+  const dialogImage = document.getElementById('product-dialog-image');
   const dialogPrice = document.getElementById('product-dialog-price');
   const dialogDescription = document.getElementById(
     'product-dialog-description'
@@ -725,120 +727,85 @@ export function initBakes({
     'product-dialog-dietary-row'
   );
   const dialogDietary = document.getElementById('product-dialog-dietary');
-  const dialogVariant = document.querySelector<HTMLFieldSetElement>(
-    '#product-dialog-variant'
-  );
-  const dialogOrderButton = document.querySelector<HTMLButtonElement>(
-    '#product-dialog-order'
-  );
+  const dialogOrderButton = document.getElementById('product-dialog-order');
   let lastDialogTrigger: HTMLElement | null = null;
 
   const openProductDialog = (
-    itemName: string | undefined,
-    day: string | undefined,
+    itemName: string,
+    day: string,
     trigger: HTMLElement
-  ): void => {
-    const product = itemName ? findBakeItem(itemName) : null;
-    const selectedDay = selectableDays.find((candidate) => candidate === day);
+  ) => {
+    const product = findBakeItem(itemName);
     if (
       !product ||
-      !selectedDay ||
-      !dialog ||
-      !dialogTitle ||
-      !dialogImage ||
-      !dialogPrice ||
-      !dialogDescription ||
-      !dialogDays ||
-      !dialogIngredients ||
-      !dialogAllergens ||
-      !dialogDietaryRow ||
-      !dialogDietary ||
-      !dialogOrderButton ||
+      !(dialog instanceof HTMLDialogElement) ||
       typeof dialog.showModal !== 'function'
     ) {
       return;
     }
 
     lastDialogTrigger = trigger;
-    dialogTitle.textContent = product.name;
-    dialogImage.src = product.image;
-    dialogImage.alt = product.imageAlt;
-    if (product.pricing.kind === 'slice-and-loaf') {
-      const slice = getBakeItemPrice(product, 'slice');
-      const loaf = getBakeItemPrice(product, 'loaf');
-      if (dialogVariant) {
-        dialogVariant.hidden = false;
-        const sliceInput = dialogVariant.querySelector<HTMLInputElement>(
-          'input[value="slice"]'
-        );
-        if (sliceInput) sliceInput.checked = true;
+    if (dialogTitle) dialogTitle.textContent = product.name;
+    if (dialogImage instanceof HTMLImageElement) {
+      dialogImage.src = product.image;
+      dialogImage.alt = product.imageAlt;
+    }
+    if (dialogPrice) {
+      dialogPrice.replaceChildren(createProductDialogPrice(product));
+    }
+    if (dialogDescription) dialogDescription.textContent = product.description;
+    if (dialogDays)
+      dialogDays.textContent = formatBakeSchedule(product.schedule);
+    if (dialogIngredients) {
+      dialogIngredients.textContent = product.ingredients ?? 'Not listed';
+    }
+    if (dialogAllergens) {
+      dialogAllergens.textContent = product.allergens.length
+        ? product.allergens.join(', ')
+        : 'None listed';
+    }
+
+    if (dialogDietary && dialogDietaryRow) {
+      if (product.dietaryNote) {
+        dialogDietary.textContent = product.dietaryNote;
+        dialogDietaryRow.hidden = false;
+      } else {
+        dialogDietary.textContent = '';
+        dialogDietaryRow.hidden = true;
       }
-      dialogPrice.replaceChildren(
-        createAccessiblePrice(slice.amount, {
-          unit: 'slice',
-          className: 'product-price',
-        }),
-        document.createTextNode(' · '),
-        createAccessiblePrice(loaf.amount, {
-          unit: 'loaf',
-          className: 'product-price',
-        })
-      );
-    } else {
-      if (dialogVariant) dialogVariant.hidden = true;
-      const { amount, unitLabel } = getBakeItemPrice(product);
-      dialogPrice.replaceChildren(
-        createAccessiblePrice(amount, {
-          ...(unitLabel ? { unit: unitLabel } : {}),
-          className: 'product-price',
-        })
-      );
-    }
-    dialogDescription.textContent = product.description;
-    const days = getBakeDays(product);
-    dialogDays.textContent =
-      days.length === bakeDays.length
-        ? 'Monday to Saturday'
-        : formatDayList(days);
-    dialogIngredients.textContent = product.ingredients ?? 'Not listed';
-    dialogAllergens.textContent = product.allergens?.length
-      ? product.allergens.join(', ')
-      : 'None listed';
-
-    if (product.dietaryNote) {
-      dialogDietary.textContent = product.dietaryNote;
-      dialogDietaryRow.hidden = false;
-    } else {
-      dialogDietary.textContent = '';
-      dialogDietaryRow.hidden = true;
     }
 
-    const productMax = basketStore
-      ? getProductMax(product, basketStore.max)
-      : 10;
-    const alreadyAtMax = Boolean(
-      basketStore && getBasketProductQty(basketStore, product) >= productMax
-    );
-    dialogOrderButton.textContent =
-      basketStore && alreadyAtMax
-        ? `Max in basket (${productMax})`
+    if (dialogOrderButton instanceof HTMLButtonElement) {
+      const itemMax = basketStore
+        ? getProductMax(product, basketStore.max)
+        : 10;
+      const alreadyAtMax =
+        Boolean(basketStore) &&
+        (basketStore?.getQty(product.name) ?? 0) >= itemMax;
+      dialogOrderButton.textContent = alreadyAtMax
+        ? `Max in basket (${itemMax})`
         : 'Add to basket';
-    dialogOrderButton.setAttribute(
-      'aria-label',
-      alreadyAtMax
-        ? `${product.name} is already at the basket limit`
-        : `Add ${product.name} to basket`
-    );
-    dialogOrderButton.disabled = !basketStore || alreadyAtMax;
-    dialogOrderButton.dataset.orderItem = product.name;
-    dialogOrderButton.dataset.orderDay =
-      selectedDay === ALL_BAKES ? '' : selectedDay;
+      dialogOrderButton.setAttribute(
+        'aria-label',
+        alreadyAtMax
+          ? `${product.name} is already at the basket limit`
+          : `Add ${product.name} to basket`
+      );
+      dialogOrderButton.disabled = !basketStore || alreadyAtMax;
+      dialogOrderButton.dataset.orderItem = product.name;
+      dialogOrderButton.dataset.orderDay = day === ALL_BAKES ? '' : day;
+    }
 
     dialog.showModal();
   };
 
-  if (dialog) {
+  if (dialog instanceof HTMLDialogElement) {
     dialogClose?.addEventListener('click', () => dialog.close());
+    dialog.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      dialog.close();
+    });
     dialog.addEventListener('click', (event) => {
       if (event.target === dialog) dialog.close();
     });
@@ -846,64 +813,56 @@ export function initBakes({
       lastDialogTrigger?.focus();
       lastDialogTrigger = null;
     });
-    dialogOrderButton?.addEventListener('click', () => {
-      const { orderItem, orderDay } = dialogOrderButton.dataset;
-      if (!basketStore || !orderItem) return;
+    if (dialogOrderButton instanceof HTMLButtonElement) {
+      dialogOrderButton.addEventListener('click', () => {
+        const { orderItem, orderDay } = dialogOrderButton.dataset;
+        if (!basketStore || !orderItem) return;
 
-      const wasEmpty = basketStore.size === 0;
-      const preferredDay = orderDay || null;
-      const selectedVariant = dialogVariant?.querySelector<HTMLInputElement>(
-        'input[name="product-variant"]:checked'
-      )?.value;
-      const orderedProduct = findBakeItem(orderItem);
-      const variant =
-        selectedVariant === 'loaf'
-          ? 'loaf'
-          : orderedProduct?.pricing.kind === 'slice-and-loaf'
-            ? 'slice'
-            : undefined;
-      const result = basketStore.add(orderItem, 1, {
-        source: 'menu',
-        day: preferredDay,
-        ...(variant ? { variant } : {}),
-      });
+        const product = findBakeItem(orderItem);
+        if (!product) return;
+        const itemMax = getProductMax(product, basketStore.max);
+        const wasEmpty = basketStore.size === 0;
+        const preferredDay = orderDay || null;
+        const result = basketStore.add(orderItem, 1, {
+          source: 'menu',
+          day: preferredDay,
+        });
 
-      if (!result.added) {
-        dialogOrderButton.disabled = result.alreadyAtMax;
-        if (result.alreadyAtMax) {
-          const orderedProduct = findBakeItem(orderItem);
-          const max = orderedProduct
-            ? getProductMax(orderedProduct, basketStore.max)
-            : basketStore.max;
-          dialogOrderButton.textContent = `Max in basket (${max})`;
+        if (!result.added) {
+          dialogOrderButton.disabled = Boolean(result.alreadyAtMax);
+          if (result.alreadyAtMax) {
+            dialogOrderButton.textContent = `Max in basket (${itemMax})`;
+          }
+          return;
         }
-        return;
-      }
 
-      if (wasEmpty) {
-        onFirstBasketAdd?.({ itemName: orderItem, day: preferredDay });
-      }
+        if (wasEmpty) {
+          onFirstBasketAdd?.({ itemName: orderItem, day: preferredDay });
+        }
 
-      const count = basketStore.getTotalCount();
-      onAnnounce?.(
-        `Added 1 × ${orderItem} to basket. ${count} ${count === 1 ? 'item' : 'items'} in basket.`
-      );
-      dialog.close();
-    });
+        const count = basketStore.getTotalCount();
+        onAnnounce?.(
+          `Added 1 × ${orderItem} to basket. ${count} ${count === 1 ? 'item' : 'items'} in basket.`
+        );
+        dialog.close();
+      });
+    }
   }
 
   basketStore?.subscribe((meta) => {
-    if (meta.type === 'clear') {
+    if (meta?.type === 'clear') {
       clearAddedFeedback();
-    } else if (meta.type === 'remove' && typeof meta.itemName === 'string') {
-      if (addedFeedback.has(meta.itemName)) {
-        clearTimeout(addedFeedback.get(meta.itemName));
+    } else if (meta?.type === 'remove' && meta.itemName) {
+      const timer = addedFeedback.get(meta.itemName);
+      if (timer) {
+        clearTimeout(timer);
         addedFeedback.delete(meta.itemName);
       }
-    } else if (meta.type === 'reconcile' && Array.isArray(meta.removed)) {
-      meta.removed.forEach((name: unknown) => {
-        if (typeof name === 'string' && addedFeedback.has(name)) {
-          clearTimeout(addedFeedback.get(name));
+    } else if (meta?.type === 'reconcile' && Array.isArray(meta.removed)) {
+      meta.removed.forEach((name) => {
+        const timer = addedFeedback.get(name);
+        if (timer) {
+          clearTimeout(timer);
           addedFeedback.delete(name);
         }
       });
@@ -916,19 +875,15 @@ export function initBakes({
     const input = event.target.closest<HTMLInputElement>(
       'input[name="bake-day"]'
     );
-    if (!input) return;
+    if (!input || !isSelectableDay(input.value)) return;
 
-    const day = selectableDays.find((candidate) => candidate === input.value);
-    if (!day) return;
-    const itemCount = showDay(day);
+    const itemCount = showDay(input.value);
 
     if (elements.status) {
-      elements.status.textContent = describeDay(
-        selectedDay,
-        today,
-        itemCount,
-        excludedAllergens.size > 0 || selectedDietaryPreferences.size > 0
-      );
+      const filterLabel =
+        MENU_FILTERS.find((f) => f.id === activeFilter)?.label ?? '';
+      const suffix = activeFilter === 'all' ? '' : ` (${filterLabel})`;
+      elements.status.textContent = `${describeDay(selectedDay, today, itemCount)}${suffix}`;
     }
 
     showingDefaultNote = false;
@@ -939,18 +894,40 @@ export function initBakes({
     updateSpokenStatus();
   });
 
-  elements.products.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
+  filterBar.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
-    const picker = event.target.closest<HTMLElement>('[data-basket-picker]');
-    if (!picker) return;
+    const btn = event.target.closest<HTMLButtonElement>('[data-menu-filter]');
+    const nextFilter = btn?.dataset.menuFilter;
+    if (
+      !nextFilter ||
+      !isMenuFilter(nextFilter) ||
+      nextFilter === activeFilter
+    ) {
+      return;
+    }
 
-    const itemName = picker.dataset.basketPicker;
+    activeFilter = nextFilter;
+    syncFilterButtons();
+    const itemCount = showDay(selectedDay);
+
+    if (elements.status) {
+      const filterLabel =
+        MENU_FILTERS.find((f) => f.id === activeFilter)?.label ?? '';
+      const suffix = activeFilter === 'all' ? '' : ` (${filterLabel})`;
+      elements.status.textContent = `${describeDay(selectedDay, today, itemCount)}${suffix}`;
+    }
+  });
+
+  elements.products.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !(event.target instanceof Element)) return;
+    const picker = event.target.closest<HTMLElement>('[data-basket-picker]');
+    const itemName = picker?.dataset.basketPicker;
     if (!itemName) return;
+
     pendingSelections.delete(itemName);
     syncCardControl(itemName);
     elements.products
-      .querySelector<HTMLButtonElement>(
+      .querySelector<HTMLElement>(
         `[data-basket-open="${CSS.escape(itemName)}"]`
       )
       ?.focus();
@@ -958,13 +935,31 @@ export function initBakes({
 
   elements.products.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
-    const detailsButton = event.target.closest<HTMLButtonElement>(
+
+    const resetFilterBtn = event.target.closest<HTMLButtonElement>(
+      '[data-reset-filter]'
+    );
+    if (resetFilterBtn) {
+      activeFilter = 'all';
+      syncFilterButtons();
+      const itemCount = showDay(selectedDay);
+      if (elements.status) {
+        elements.status.textContent = describeDay(
+          selectedDay,
+          today,
+          itemCount
+        );
+      }
+      return;
+    }
+
+    const detailsButton = event.target.closest<HTMLElement>(
       '[data-product-details]'
     );
-    if (detailsButton) {
+    if (detailsButton?.dataset.productDetails) {
       openProductDialog(
         detailsButton.dataset.productDetails,
-        detailsButton.dataset.productDay,
+        detailsButton.dataset.productDay ?? ALL_BAKES,
         detailsButton
       );
       return;
@@ -972,36 +967,32 @@ export function initBakes({
 
     if (!basketStore) return;
 
-    const openBtn =
-      event.target.closest<HTMLButtonElement>('[data-basket-open]');
-    if (openBtn) {
+    const openBtn = event.target.closest<HTMLElement>('[data-basket-open]');
+    if (openBtn?.dataset.basketOpen) {
       const itemName = openBtn.dataset.basketOpen;
-      if (!itemName) return;
       const product = findBakeItem(itemName);
       if (!product) return;
-      const productMax = getProductMax(product, basketStore.max);
-      const remaining = productMax - getBasketProductQty(basketStore, product);
+      const itemMax = getProductMax(product, basketStore.max);
+      const remaining = itemMax - basketStore.getQty(itemName);
       if (remaining <= 0) return;
 
       pendingSelections.set(itemName, 1);
       syncCardControl(itemName);
       elements.products
-        .querySelector<HTMLButtonElement>(
+        .querySelector<HTMLElement>(
           `[data-picker-confirm="${CSS.escape(itemName)}"]`
         )
         ?.focus();
       return;
     }
 
-    const incBtn = event.target.closest<HTMLButtonElement>('[data-picker-inc]');
-    if (incBtn) {
+    const incBtn = event.target.closest<HTMLElement>('[data-picker-inc]');
+    if (incBtn?.dataset.pickerInc) {
       const itemName = incBtn.dataset.pickerInc;
-      if (!itemName) return;
       const product = findBakeItem(itemName);
       if (!product) return;
-      const remaining =
-        getProductMax(product, basketStore.max) -
-        getBasketProductQty(basketStore, product);
+      const itemMax = getProductMax(product, basketStore.max);
+      const remaining = itemMax - basketStore.getQty(itemName);
       const current = pendingSelections.get(itemName) ?? 1;
       const next = Math.min(remaining, current + 1);
       pendingSelections.set(itemName, next);
@@ -1011,32 +1002,26 @@ export function initBakes({
         next >= remaining
           ? `[data-picker-confirm="${CSS.escape(itemName)}"]`
           : `[data-picker-inc="${CSS.escape(itemName)}"]`;
-      elements.products
-        .querySelector<HTMLButtonElement>(targetSelector)
-        ?.focus();
+      elements.products.querySelector<HTMLElement>(targetSelector)?.focus();
       return;
     }
 
-    const cancelBtn = event.target.closest<HTMLButtonElement>(
-      '[data-picker-cancel]'
-    );
-    if (cancelBtn) {
+    const cancelBtn = event.target.closest<HTMLElement>('[data-picker-cancel]');
+    if (cancelBtn?.dataset.pickerCancel) {
       const itemName = cancelBtn.dataset.pickerCancel;
-      if (!itemName) return;
       pendingSelections.delete(itemName);
       syncCardControl(itemName);
       elements.products
-        .querySelector<HTMLButtonElement>(
+        .querySelector<HTMLElement>(
           `[data-basket-open="${CSS.escape(itemName)}"]`
         )
         ?.focus();
       return;
     }
 
-    const decBtn = event.target.closest<HTMLButtonElement>('[data-picker-dec]');
-    if (decBtn) {
+    const decBtn = event.target.closest<HTMLElement>('[data-picker-dec]');
+    if (decBtn?.dataset.pickerDec) {
       const itemName = decBtn.dataset.pickerDec;
-      if (!itemName) return;
       const current = pendingSelections.get(itemName) ?? 1;
       const next = Math.max(1, current - 1);
       pendingSelections.set(itemName, next);
@@ -1046,25 +1031,19 @@ export function initBakes({
         next <= 1
           ? `[data-picker-cancel="${CSS.escape(itemName)}"]`
           : `[data-picker-dec="${CSS.escape(itemName)}"]`;
-      elements.products
-        .querySelector<HTMLButtonElement>(targetSelector)
-        ?.focus();
+      elements.products.querySelector<HTMLElement>(targetSelector)?.focus();
       return;
     }
 
-    const confirmBtn = event.target.closest<HTMLButtonElement>(
+    const confirmBtn = event.target.closest<HTMLElement>(
       '[data-picker-confirm]'
     );
-    if (confirmBtn) {
+    if (confirmBtn?.dataset.pickerConfirm) {
       const itemName = confirmBtn.dataset.pickerConfirm;
-      if (!itemName) return;
       const product = findBakeItem(itemName);
       if (!product) return;
-      const productMax = getProductMax(product, basketStore.max);
-      const remaining = Math.max(
-        0,
-        productMax - getBasketProductQty(basketStore, product)
-      );
+      const itemMax = getProductMax(product, basketStore.max);
+      const remaining = Math.max(0, itemMax - basketStore.getQty(itemName));
       const qtyToAdd = Math.min(
         remaining,
         pendingSelections.get(itemName) ?? 1
@@ -1078,8 +1057,9 @@ export function initBakes({
       const wasEmpty = basketStore.size === 0;
       const preferredDay = confirmBtn.dataset.orderDay || null;
 
-      if (addedFeedback.has(itemName)) {
-        clearTimeout(addedFeedback.get(itemName));
+      const existingTimer = addedFeedback.get(itemName);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
       }
       const timerId = setTimeout(() => {
         addedFeedback.delete(itemName);
@@ -1089,7 +1069,7 @@ export function initBakes({
         syncCardControl(itemName);
         if (wasFocused) {
           elements.products
-            .querySelector<HTMLButtonElement>(
+            .querySelector<HTMLElement>(
               `[data-basket-open="${CSS.escape(itemName)}"]`
             )
             ?.focus();
@@ -1100,9 +1080,6 @@ export function initBakes({
       basketStore.add(itemName, qtyToAdd, {
         source: 'menu',
         day: preferredDay,
-        ...(findBakeItem(itemName)?.pricing.kind === 'slice-and-loaf'
-          ? { variant: 'slice' }
-          : {}),
       });
 
       if (wasEmpty) {
@@ -1115,60 +1092,16 @@ export function initBakes({
       );
 
       elements.products
-        .querySelector<HTMLButtonElement>(
+        .querySelector<HTMLElement>(
           `[data-basket-added="${CSS.escape(itemName)}"]`
         )
         ?.focus();
     }
   });
 
-  allergenFilter?.addEventListener('change', (event) => {
-    const input = event.target;
-    if (!(input instanceof HTMLInputElement)) return;
-
-    const allergen = availableAllergens.find(
-      (candidate) => candidate === input.value
-    );
-    if (allergen) {
-      if (input.checked) {
-        excludedAllergens.add(allergen);
-      } else {
-        excludedAllergens.delete(allergen);
-      }
-    } else {
-      const preference = dietaryFilters.find(
-        (candidate) => candidate === input.value
-      );
-      if (!preference) return;
-
-      if (input.checked) {
-        selectedDietaryPreferences.add(preference);
-      } else {
-        selectedDietaryPreferences.delete(preference);
-      }
-    }
-
-    const activeFilterCount =
-      excludedAllergens.size + selectedDietaryPreferences.size;
-    if (allergenFilterCount) {
-      allergenFilterCount.textContent = String(activeFilterCount);
-      allergenFilterCount.hidden = activeFilterCount === 0;
-    }
-
-    const itemCount = showDay(selectedDay, { preservePending: true });
-    if (elements.status) {
-      elements.status.textContent = describeDay(
-        selectedDay,
-        today,
-        itemCount,
-        excludedAllergens.size > 0 || selectedDietaryPreferences.size > 0
-      );
-    }
-  });
-
   window.addEventListener('pagehide', clearAddedFeedback);
 
-  const refreshTimeState = (now: BakeryTime = getBakeryNow()): void => {
+  const refreshTimeState = (now: BakeryNow = getBakeryNow()) => {
     const nextToday = now.weekday;
     const nextTodayAvailable = Boolean(canOrderToday(now));
     const dayChanged = nextToday !== today;

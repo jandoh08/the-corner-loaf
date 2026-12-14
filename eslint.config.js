@@ -1,44 +1,32 @@
 import js from '@eslint/js';
 import globals from 'globals';
-import prettier from 'eslint-config-prettier';
 import tseslint from 'typescript-eslint';
+import eslintConfigPrettier from 'eslint-config-prettier';
 
-export default [
-  { ignores: ['dist/**', 'node_modules/**'] },
+export default tseslint.config(
+  { ignores: ['dist', 'node_modules'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['**/*.{js,ts}'],
     languageOptions: {
-      ecmaVersion: 'latest',
-      sourceType: 'module',
-      globals: { ...globals.browser },
+      globals: globals.browser,
     },
     rules: {
-      'no-console': ['warn', { allow: ['warn', 'error'] }],
-    },
-  },
-  {
-    files: ['**/*.js'],
-    rules: {
-      'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
-    },
-  },
-  {
-    files: ['**/*.ts'],
-    rules: {
-      'no-unused-vars': 'off',
+      'no-console': 'warn',
       '@typescript-eslint/no-unused-vars': [
         'error',
-        { argsIgnorePattern: '^_' },
+        {
+          argsIgnorePattern: '^_',
+          varsIgnorePattern: '^_',
+        },
       ],
     },
   },
   {
-    files: ['*.config.{js,ts}'],
+    files: ['*.config.js'],
     languageOptions: {
-      globals: { ...globals.node },
+      globals: globals.node,
     },
   },
-  prettier,
-];
+  eslintConfigPrettier
+);

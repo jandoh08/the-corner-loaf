@@ -227,58 +227,7 @@
             <div class="day-pills" id="day-pills"></div>
           </fieldset>
 
-          <div class="day-heading-row">
-            <h3 id="day-label" class="day-label"></h3>
-            <details class="allergen-filter" id="allergen-filter" hidden>
-              <summary
-                class="allergen-filter-trigger"
-                title="Filter menu by allergens and dietary preferences"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                  focusable="false"
-                >
-                  <path d="M4 5h16l-6.5 7.5v5l-3 1.5v-6.5L4 5z"></path>
-                </svg>
-                <span class="sr-only"
-                  >Filter menu by allergens and dietary preferences</span
-                >
-                <span
-                  class="allergen-filter-count"
-                  id="allergen-filter-count"
-                  aria-hidden="true"
-                  hidden
-                ></span>
-              </summary>
-              <div class="allergen-filter-panel">
-                <fieldset class="allergen-filter-controls">
-                  <legend>Hide bakes containing</legend>
-                  <div
-                    class="allergen-filter-options"
-                    id="allergen-filter-options"
-                  ></div>
-                  <fieldset class="dietary-filter-controls">
-                    <legend>Show only</legend>
-                    <div
-                      class="dietary-filter-options"
-                      id="dietary-filter-options"
-                    ></div>
-                  </fieldset>
-                  <p class="allergen-filter-note">
-                    Uses listed allergen information only. Cross-contact may
-                    occur; contact Marcus to confirm before ordering if you have
-                    an allergy.
-                  </p>
-                </fieldset>
-              </div>
-            </details>
-          </div>
+          <h3 id="day-label" class="day-label"></h3>
           <p id="day-status" class="sr-only" role="status"></p>
 
           <ul class="today-products" id="today-products">
@@ -302,7 +251,19 @@
             class="product-dialog-close"
             aria-label="Close product details"
           >
-            &times;
+            <svg
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="18"
+              height="18"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            >
+              <path d="M3.5 3.5 L12.5 12.5 M12.5 3.5 L3.5 12.5" />
+            </svg>
           </button>
         </div>
 
@@ -347,26 +308,6 @@
                 <dd id="product-dialog-dietary"></dd>
               </div>
             </dl>
-            <fieldset
-              id="product-dialog-variant"
-              class="product-dialog-variant"
-              hidden
-            >
-              <legend>Choose size</legend>
-              <label>
-                <input
-                  type="radio"
-                  name="product-variant"
-                  value="slice"
-                  checked
-                />
-                <span>Slice</span>
-              </label>
-              <label>
-                <input type="radio" name="product-variant" value="loaf" />
-                <span>Loaf</span>
-              </label>
-            </fieldset>
           </div>
         </div>
 
@@ -433,7 +374,8 @@
             </p>
 
             <p class="order-required-note">
-              Name, collection details, and at least one item are required.
+              Name, collection details, and at least one item are required. Add
+              each item to the basket before sending.
             </p>
 
             <div class="order-fields">
@@ -688,9 +630,13 @@
         </section>
       </div>
 
-      <section id="about-section" class="about-section">
+      <section
+        id="about-section"
+        class="about-section"
+        aria-labelledby="about-heading"
+      >
         <div class="about-text">
-          <h2>About The Corner Loaf</h2>
+          <h2 id="about-heading">About The Corner Loaf</h2>
           <p class="section-intro">
             Marcus started The Corner Loaf after years of baking at home for
             friends and family. What started as a hobby turned into a proper
@@ -976,6 +922,6 @@
       </div>
     </aside>
 
-    <script src="./ts/script.ts" type="module"></script>
+    <script src="ts/script.ts" type="module"></script>
   </body>
 </html>

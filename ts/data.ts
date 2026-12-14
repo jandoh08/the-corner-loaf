@@ -1,3 +1,10 @@
+import type { BakeItem } from './types';
+
+export interface OpeningHours {
+  open: number;
+  close: number;
+}
+
 export const bakeDays = [
   'Monday',
   'Tuesday',
@@ -10,77 +17,14 @@ export const bakeDays = [
 export type BakeDay = (typeof bakeDays)[number];
 
 export const weekdays = ['Sunday', ...bakeDays] as const;
+
 export type Weekday = (typeof weekdays)[number];
-export const ALL_BAKES = 'All Bakes';
+
+export const ALL_BAKES = 'All Bakes' as const;
 
 const baseUrl = import.meta.env.BASE_URL;
 
-export type Allergen = 'Wheat (gluten)' | 'Dairy' | 'Eggs';
-export type DietaryPreference = 'Vegetarian' | 'Vegan';
-export type DietaryFilter = DietaryPreference | 'Dairy-free';
-
-export const dietaryPreferences = [
-  'Vegetarian',
-  'Vegan',
-] as const satisfies readonly DietaryPreference[];
-
-export const dietaryFilters = [
-  ...dietaryPreferences,
-  'Dairy-free',
-] as const satisfies readonly DietaryFilter[];
-
-export type BakeSchedule =
-  | { kind: 'daily' }
-  | { kind: 'specific-days'; days: readonly [BakeDay, ...BakeDay[]] }
-  | {
-      kind: 'seasonal';
-      season: string;
-      from: MonthDay;
-      until: MonthDay;
-      days: 'daily' | readonly [BakeDay, ...BakeDay[]];
-    };
-
-export type Pricing =
-  | { kind: 'single'; price: number; unitLabel?: string }
-  | { kind: 'slice-and-loaf'; slicePrice: number; loafPrice: number };
-
-export type BakeVariant = 'slice' | 'loaf';
-
-export type MonthDay = `${number}${number}-${number}${number}`;
-
-export type PreOrderRule =
-  | { available: false; reason?: string }
-  | { available: true; minNoticeDays: 1 | 2 | 3; maxQuantity: number };
-
-export interface BakeItem {
-  id: string;
-  name: string;
-  description: string;
-  schedule: BakeSchedule;
-  pricing: Pricing;
-  preOrder: PreOrderRule;
-  image: string;
-  imageAlt: string;
-  ingredients: string;
-  allergens: readonly Allergen[];
-  dietaryPreferences: readonly DietaryPreference[];
-  dietaryNote?: string;
-}
-
-export function getProductMax(product: BakeItem, fallback: number): number {
-  if (!product.preOrder.available) return fallback;
-
-  const { maxQuantity } = product.preOrder;
-  if (!Number.isInteger(maxQuantity) || maxQuantity < 1) {
-    throw new RangeError(
-      `Pre-order max quantity for ${product.name} must be a positive integer.`
-    );
-  }
-
-  return Math.min(fallback, maxQuantity);
-}
-
-export const bakeItems: BakeItem[] = [
+export const bakeItems: readonly BakeItem[] = [
   {
     id: 'sourdough-loaf',
     name: 'Sourdough Loaf',
@@ -117,8 +61,8 @@ export const bakeItems: BakeItem[] = [
     id: 'chin-chin',
     name: 'Chin Chin',
     description: 'Crunchy, lightly sweetened. Comes in a bag of 200g.',
-    schedule: { kind: 'specific-days', days: bakeDays },
-    pricing: { kind: 'single', price: 20 },
+    schedule: { kind: 'daily' },
+    pricing: { kind: 'single', price: 20, unitLabel: '200g bag' },
     preOrder: { available: true, minNoticeDays: 1, maxQuantity: 10 },
     image: `${baseUrl}images/chin-chin.webp`,
     imageAlt: 'Crunchy golden-brown chin chin snack pieces',
@@ -133,7 +77,7 @@ export const bakeItems: BakeItem[] = [
     description: 'Buttery, flaky croissants. Baked fresh in the morning only.',
     schedule: { kind: 'specific-days', days: ['Saturday'] },
     pricing: { kind: 'single', price: 18 },
-    preOrder: { available: true, minNoticeDays: 1, maxQuantity: 10 },
+    preOrder: { available: false, reason: 'Baked fresh in the morning only' },
     image: `${baseUrl}images/butter-croissants.webp`,
     imageAlt: 'Flaky, golden-brown baked butter croissants',
     ingredients:
@@ -176,65 +120,11 @@ export const bakeItems: BakeItem[] = [
   },
 ];
 
-export function getBakeDays(item: BakeItem): readonly BakeDay[] {
-  const { schedule } = item;
-  if (schedule.kind === 'daily') return bakeDays;
-  if (schedule.kind === 'specific-days') return schedule.days;
-  return schedule.days === 'daily' ? bakeDays : schedule.days;
-}
-
-export function isBakeItemActiveOnDate(
-  item: BakeItem,
-  monthDay: MonthDay
-): boolean {
-  if (item.schedule.kind !== 'seasonal') return true;
-
-  const { from, until } = item.schedule;
-  if (from <= until) {
-    return monthDay >= from && monthDay <= until;
-  }
-  return monthDay >= from || monthDay <= until;
-}
-
-export function matchesDietaryFilter(
-  item: BakeItem,
-  filter: DietaryFilter
-): boolean {
-  if (filter === 'Dairy-free') {
-    return !item.allergens.includes('Dairy');
-  }
-  if (filter === 'Vegan') {
-    return (
-      item.dietaryPreferences.includes('Vegan') &&
-      !item.allergens.includes('Dairy') &&
-      !item.allergens.includes('Eggs')
-    );
-  }
-  return item.dietaryPreferences.includes(filter);
-}
-
-export function getBakeItemPrice(
-  item: BakeItem,
-  variant: BakeVariant = 'slice'
-) {
-  if (item.pricing.kind === 'single') {
-    return {
-      amount: item.pricing.price,
-      unitLabel: item.pricing.unitLabel,
-    };
-  }
-  return variant === 'loaf'
-    ? { amount: item.pricing.loafPrice, unitLabel: 'loaf' }
-    : { amount: item.pricing.slicePrice, unitLabel: 'slice' };
-}
-
 export const bakeryTimeZone = 'Africa/Accra';
 export const WHATSAPP_NUMBER = '233551000000';
 export const PHONE_DISPLAY = '0551 000 000';
 
-type DailyHours = { open: number; close: number };
-
-export const openingHours: Record<Weekday, DailyHours | null> = {
+export const openingHours: Record<Weekday, OpeningHours | null> = {
   Sunday: null,
   Monday: { open: 7, close: 17 },
   Tuesday: { open: 7, close: 17 },

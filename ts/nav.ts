@@ -12,7 +12,7 @@ export function initActiveNav(): void {
   const sections: HTMLElement[] = [];
 
   navLinks.forEach((link) => {
-    const id = link.getAttribute('href')?.slice(1);
+    const id = link.getAttribute('href')?.slice(1) ?? '';
     const section = id ? document.getElementById(id) : null;
     if (!section) return;
 
@@ -21,10 +21,12 @@ export function initActiveNav(): void {
   });
 
   if (!sections.length) return;
+  const firstSection = sections[0];
+  if (!firstSection) return;
 
   let activeSection: HTMLElement | null = null;
 
-  const setActiveSection = (targetSection: HTMLElement | null): void => {
+  const setActiveSection = (targetSection: HTMLElement | null) => {
     if (!targetSection || targetSection === activeSection) return;
     activeSection = targetSection;
 
@@ -38,10 +40,10 @@ export function initActiveNav(): void {
   };
 
   const visibleEntries = new Map<Element, IntersectionObserverEntry>();
-  const footer = document.querySelector<HTMLElement>('.footer');
+  const footer = document.querySelector('.footer');
   let footerVisible = false;
 
-  const pickActiveSection = (): void => {
+  const pickActiveSection = () => {
     const lastSection = sections.at(-1);
     if (footerVisible && lastSection) {
       setActiveSection(lastSection);
@@ -105,14 +107,16 @@ export function initActiveNav(): void {
 
   let isObserving = false;
 
-  const observe = (): void => {
+  const observe = () => {
     if (isObserving) return;
     sections.forEach((section) => sectionObserver.observe(section));
-    if (footer && footerObserver) footerObserver.observe(footer);
+    if (footer && footerObserver) {
+      footerObserver.observe(footer);
+    }
     isObserving = true;
   };
 
-  const disconnect = (): void => {
+  const disconnect = () => {
     if (!isObserving) return;
     sectionObserver.disconnect();
     footerObserver?.disconnect();
@@ -124,7 +128,7 @@ export function initActiveNav(): void {
   // Update immediately when a nav link is clicked so feedback feels instant.
   navLinks.forEach((link) => {
     link.addEventListener('click', () => {
-      const id = link.getAttribute('href')?.slice(1);
+      const id = link.getAttribute('href')?.slice(1) ?? '';
       const target = id ? document.getElementById(id) : null;
       if (target && sectionLinks.has(target)) {
         setActiveSection(target);
@@ -132,8 +136,7 @@ export function initActiveNav(): void {
     });
   });
 
-  const firstSection = sections[0];
-  if (firstSection) setActiveSection(firstSection);
+  setActiveSection(firstSection);
   observe();
 
   window.addEventListener('pagehide', disconnect);
