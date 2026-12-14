@@ -11,6 +11,8 @@ import {
   getItemsForDay,
   getNextBakeDay,
   getOpenStatusSentence,
+  getProductMax,
+  isBakeItemActiveOnDate,
   isBeforeClosingToday,
   isItemAvailableOnDay,
   type BakeryNow,
@@ -190,7 +192,8 @@ function createBasketControl(
     ? todayAvailable && isItemAvailableOnDay(product, today)
     : day === today && todayAvailable;
   const targetDay = isAll ? (isOrderToday ? today : '') : day;
-  const remaining = Math.max(0, max - inBasketQty);
+  const itemMax = getProductMax(product, max);
+  const remaining = Math.max(0, itemMax - inBasketQty);
 
   if (justAdded) {
     const confirmedBtn = document.createElement('button');
@@ -263,7 +266,7 @@ function createBasketControl(
 
   if (remaining === 0) {
     button.disabled = true;
-    button.textContent = `Max in basket (${max})`;
+    button.textContent = `Max in basket (${itemMax})`;
     return button;
   }
 
@@ -429,7 +432,9 @@ function createDayPill(
 }
 
 function getDayItems(day: SelectableDay): readonly BakeItem[] {
-  return day === ALL_BAKES ? bakeItems : getItemsForDay(day);
+  return day === ALL_BAKES
+    ? bakeItems.filter((product) => isBakeItemActiveOnDate(product))
+    : getItemsForDay(day);
 }
 
 function renderDay(
@@ -655,7 +660,8 @@ export function initBakes({
     if (!slot || !product) return;
 
     const inBasketQty = basketStore.getQty(itemName);
-    const remaining = Math.max(0, basketStore.max - inBasketQty);
+    const itemMax = getProductMax(product, basketStore.max);
+    const remaining = Math.max(0, itemMax - inBasketQty);
     let pendingQty = pendingSelections.get(itemName) ?? 0;
     if (pendingQty > 0) {
       if (remaining === 0) {
@@ -675,7 +681,7 @@ export function initBakes({
         inBasketQty,
         pendingQty,
         justAdded: addedFeedback.has(itemName),
-        max: basketStore.max,
+        max: itemMax,
       })
     );
   };
@@ -759,11 +765,14 @@ export function initBakes({
     }
 
     if (dialogOrderButton instanceof HTMLButtonElement) {
+      const itemMax = basketStore
+        ? getProductMax(product, basketStore.max)
+        : 10;
       const alreadyAtMax =
         Boolean(basketStore) &&
-        (basketStore?.getQty(product.name) ?? 0) >= (basketStore?.max ?? 10);
+        (basketStore?.getQty(product.name) ?? 0) >= itemMax;
       dialogOrderButton.textContent = alreadyAtMax
-        ? `Max in basket (${basketStore?.max ?? 10})`
+        ? `Max in basket (${itemMax})`
         : 'Add to basket';
       dialogOrderButton.setAttribute(
         'aria-label',
@@ -798,6 +807,9 @@ export function initBakes({
         const { orderItem, orderDay } = dialogOrderButton.dataset;
         if (!basketStore || !orderItem) return;
 
+        const product = findBakeItem(orderItem);
+        if (!product) return;
+        const itemMax = getProductMax(product, basketStore.max);
         const wasEmpty = basketStore.size === 0;
         const preferredDay = orderDay || null;
         const result = basketStore.add(orderItem, 1, {
@@ -808,7 +820,7 @@ export function initBakes({
         if (!result.added) {
           dialogOrderButton.disabled = Boolean(result.alreadyAtMax);
           if (result.alreadyAtMax) {
-            dialogOrderButton.textContent = `Max in basket (${basketStore.max})`;
+            dialogOrderButton.textContent = `Max in basket (${itemMax})`;
           }
           return;
         }
@@ -947,7 +959,10 @@ export function initBakes({
     const openBtn = event.target.closest<HTMLElement>('[data-basket-open]');
     if (openBtn?.dataset.basketOpen) {
       const itemName = openBtn.dataset.basketOpen;
-      const remaining = basketStore.max - basketStore.getQty(itemName);
+      const product = findBakeItem(itemName);
+      if (!product) return;
+      const itemMax = getProductMax(product, basketStore.max);
+      const remaining = itemMax - basketStore.getQty(itemName);
       if (remaining <= 0) return;
 
       pendingSelections.set(itemName, 1);
@@ -963,7 +978,10 @@ export function initBakes({
     const incBtn = event.target.closest<HTMLElement>('[data-picker-inc]');
     if (incBtn?.dataset.pickerInc) {
       const itemName = incBtn.dataset.pickerInc;
-      const remaining = basketStore.max - basketStore.getQty(itemName);
+      const product = findBakeItem(itemName);
+      if (!product) return;
+      const itemMax = getProductMax(product, basketStore.max);
+      const remaining = itemMax - basketStore.getQty(itemName);
       const current = pendingSelections.get(itemName) ?? 1;
       const next = Math.min(remaining, current + 1);
       pendingSelections.set(itemName, next);
@@ -1011,10 +1029,10 @@ export function initBakes({
     );
     if (confirmBtn?.dataset.pickerConfirm) {
       const itemName = confirmBtn.dataset.pickerConfirm;
-      const remaining = Math.max(
-        0,
-        basketStore.max - basketStore.getQty(itemName)
-      );
+      const product = findBakeItem(itemName);
+      if (!product) return;
+      const itemMax = getProductMax(product, basketStore.max);
+      const remaining = Math.max(0, itemMax - basketStore.getQty(itemName));
       const qtyToAdd = Math.min(
         remaining,
         pendingSelections.get(itemName) ?? 1

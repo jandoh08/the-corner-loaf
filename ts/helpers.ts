@@ -301,8 +301,53 @@ export function findBakeItem(name: string): BakeItem | null {
   return bakeItems.find((product) => product.name === name) ?? null;
 }
 
-export function isItemAvailableOnDay(product: BakeItem, day: Weekday): boolean {
-  if (!isBakeDay(day)) return false;
+export function getProductMax(product: BakeItem, fallbackMax = 10): number {
+  if (!product.preOrder.available) return fallbackMax;
+  return Math.max(1, Math.trunc(product.preOrder.maxQuantity));
+}
+
+export function getBakeryDateKey(date: Date = new Date()): string {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    throw new RangeError('Invalid date provided to getBakeryDateKey');
+  }
+
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      timeZone: bakeryTimeZone,
+    }).formatToParts(date);
+    const year = parts.find((p) => p.type === 'year')?.value;
+    const month = parts.find((p) => p.type === 'month')?.value;
+    const day = parts.find((p) => p.type === 'day')?.value;
+    if (year && month && day) return `${year}-${month}-${day}`;
+  } catch {
+    // Fallback to UTC (Africa/Accra is UTC+0 year-round).
+  }
+
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function isBakeItemActiveOnDate(
+  product: BakeItem,
+  dateKey: string = getBakeryDateKey()
+): boolean {
+  if (product.schedule.kind !== 'seasonal') return true;
+  return product.schedule.from <= dateKey && dateKey <= product.schedule.until;
+}
+
+export function isItemAvailableOnDay(
+  product: BakeItem,
+  day: Weekday,
+  dateKey: string = getBakeryDateKey()
+): boolean {
+  if (!isBakeDay(day) || !isBakeItemActiveOnDate(product, dateKey)) {
+    return false;
+  }
 
   switch (product.schedule.kind) {
     case 'daily':
@@ -316,12 +361,22 @@ export function isItemAvailableOnDay(product: BakeItem, day: Weekday): boolean {
   }
 }
 
-export function getItemsForDay(day: Weekday): BakeItem[] {
-  return bakeItems.filter((product) => isItemAvailableOnDay(product, day));
+export function getItemsForDay(
+  day: Weekday,
+  dateKey: string = getBakeryDateKey()
+): BakeItem[] {
+  return bakeItems.filter((product) =>
+    isItemAvailableOnDay(product, day, dateKey)
+  );
 }
 
-export function getPreOrderItemsForDay(day: Weekday): BakeItem[] {
-  return getItemsForDay(day).filter((product) => product.preOrder.available);
+export function getPreOrderItemsForDay(
+  day: Weekday,
+  dateKey: string = getBakeryDateKey()
+): BakeItem[] {
+  return getItemsForDay(day, dateKey).filter(
+    (product) => product.preOrder.available
+  );
 }
 
 export function getAvailableToday(nowOrDate?: NowInput): BakeItem[] {

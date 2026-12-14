@@ -2,6 +2,8 @@ import type { BakeDay } from './data';
 
 export type { BakeDay };
 
+export type DateKey = `${number}-${number}-${number}`;
+
 export type Allergen = 'Wheat (gluten)' | 'Dairy' | 'Eggs';
 
 export type BakeSchedule =
@@ -10,6 +12,8 @@ export type BakeSchedule =
   | {
       kind: 'seasonal';
       season: string;
+      from: DateKey;
+      until: DateKey;
       days: 'daily' | readonly [BakeDay, ...BakeDay[]];
     };
 

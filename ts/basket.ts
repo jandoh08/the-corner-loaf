@@ -5,6 +5,7 @@ import {
   findBakeItem,
   formatDayList,
   getItemPrice,
+  getProductMax,
   isItemAvailableOnDay,
   type PriceVariant,
 } from './helpers';
@@ -163,7 +164,8 @@ function loadPersistedItems({
         product.name,
         resolveVariant(product, variant)
       );
-      const clamped = Math.min(max, rawQty);
+      const itemMax = getProductMax(product, max);
+      const clamped = Math.min(itemMax, rawQty);
       if (clamped !== rawQty || resolvedKey !== rawKey) hadInvalid = true;
       restored.set(resolvedKey, clamped);
     });
@@ -284,9 +286,10 @@ export function createBasketStore({
 
     const variant = resolveVariant(product, meta.variant ?? parsed.variant);
     const key = makeBasketKey(product.name, variant);
+    const itemMax = getProductMax(product, max);
     const existing = items.get(key) ?? 0;
 
-    if (existing >= max) {
+    if (existing >= itemMax) {
       return {
         added: false,
         incremented: false,
@@ -297,14 +300,14 @@ export function createBasketStore({
     }
 
     const step = Math.max(1, Math.trunc(Number(qtyToAdd) || 1));
-    const nextQty = Math.min(max, existing + step);
+    const nextQty = Math.min(itemMax, existing + step);
     items.set(key, nextQty);
     notify({ type: 'add', itemName: product.name, ...meta });
 
     return {
       added: true,
       incremented: existing > 0,
-      capped: existing + step > max,
+      capped: existing + step > itemMax,
       alreadyAtMax: false,
       qty: nextQty,
     };
@@ -483,7 +486,8 @@ function createDrawerItem(
   incBtn.dataset.itemName = key;
   incBtn.setAttribute('aria-label', `Increase quantity of ${displayName}`);
   incBtn.appendChild(createStepperIcon('plus'));
-  incBtn.disabled = qty >= max;
+  const itemMax = getProductMax(product, max);
+  incBtn.disabled = qty >= itemMax;
 
   stepper.append(decBtn, qtyEl, incBtn);
 
@@ -722,9 +726,13 @@ export function initBasketDrawer({
     const { name } = parseBasketKey(itemKey);
 
     if (action === 'increment') {
+      const entry = store.getEntries().find((e) => e.key === itemKey);
+      const itemMax = entry
+        ? getProductMax(entry.product, store.max)
+        : store.max;
       const result = store.increment(itemKey, { source: 'drawer' });
       announce(`${name}: ${result.qty}`);
-      const targetAction = result.qty >= store.max ? 'decrement' : 'increment';
+      const targetAction = result.qty >= itemMax ? 'decrement' : 'increment';
       drawer
         .querySelector<HTMLElement>(
           `[data-drawer-action="${targetAction}"][data-item-name="${CSS.escape(itemKey)}"]`

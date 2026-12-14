@@ -17,6 +17,7 @@ import {
   getAvailableToday,
   getBakeryNow,
   getItemPrice,
+  getProductMax,
   getPreOrderItemsForDay,
   isBeforeClosingToday,
   isItemAvailableOnDay,
@@ -111,20 +112,21 @@ function getTimeSlots(day: Weekday, after = 0): SelectOption[] {
 
 function getUpcomingDays(
   weekday: Weekday,
-  includeNextSameDay = false
+  includeNextSameDay = false,
+  minNoticeDays = 1
 ): SelectOption[] {
   const todayIndex = weekdays.indexOf(weekday);
-  const maxOffset = includeNextSameDay ? 7 : 6;
+  const span = includeNextSameDay ? 7 : 6;
   const days: SelectOption[] = [];
 
-  for (let offset = 1; offset <= maxOffset; offset += 1) {
+  for (let offset = minNoticeDays; offset < minNoticeDays + span; offset += 1) {
     const day = weekdays[(todayIndex + offset) % 7];
 
     if (openingHours[day]) {
       let label: string = day;
       if (offset === 1) {
         label = `Tomorrow (${day})`;
-      } else if (offset === 7) {
+      } else if (offset >= 7) {
         label = `Next ${day}`;
       }
 
@@ -321,6 +323,7 @@ export function initOrderForm({
         addMoreSection.open = false;
         itemSelect.value = '';
         quantity.value = String(min);
+        quantity.max = String(getEffectiveMax());
       }
     }
 
@@ -352,6 +355,25 @@ export function initOrderForm({
     };
   };
 
+  const getEffectiveMax = (): number => {
+    const selection = getSelectedProduct();
+    return selection ? getProductMax(selection.product, max) : max;
+  };
+
+  const getEffectiveMinNotice = (): number => {
+    let notice = 1;
+    basket.getEntries().forEach(({ product }) => {
+      if (product.preOrder.available) {
+        notice = Math.max(notice, product.preOrder.minNoticeDays);
+      }
+    });
+    const selection = getSelectedProduct();
+    if (selection?.product.preOrder.available) {
+      notice = Math.max(notice, selection.product.preOrder.minNoticeDays);
+    }
+    return notice;
+  };
+
   const parseQuantity = (): {
     valid: boolean;
     value: number;
@@ -368,7 +390,7 @@ export function initOrderForm({
       return { valid: false, value: parsed, reason: 'range' };
     }
 
-    if (parsed > max) {
+    if (parsed > getEffectiveMax()) {
       return { valid: false, value: parsed, reason: 'max' };
     }
 
@@ -486,7 +508,7 @@ export function initOrderForm({
         ')'
       );
       summaryBody.replaceChildren(detail);
-      summaryTotal.textContent = `Enter a quantity between ${min} and ${max} to see total.`;
+      summaryTotal.textContent = `Enter a quantity between ${min} and ${getEffectiveMax()} to see total.`;
       return;
     }
 
@@ -638,11 +660,12 @@ export function initOrderForm({
     currentWeekday = now.weekday;
     todayAvailable = hasTodayAvailability(now);
     todayRadio.disabled = !todayAvailable;
+    quantity.max = String(getEffectiveMax());
     (todayAvailable ? todayRadio : preorderRadio).checked = true;
     refill(
       daySelect,
       'Select a day',
-      getUpcomingDays(now.weekday, !todayAvailable)
+      getUpcomingDays(now.weekday, !todayAvailable, getEffectiveMinNotice())
     );
     updateType(now, { reconcile: false });
     syncAddMoreToggle({ collapseIfPopulated: true });
@@ -656,12 +679,13 @@ export function initOrderForm({
     currentWeekday = now.weekday;
     todayAvailable = nextTodayAvailable;
     todayRadio.disabled = !todayAvailable;
+    quantity.max = String(getEffectiveMax());
 
     if (dayChanged || availabilityChanged) {
       refill(
         daySelect,
         'Select a day',
-        getUpcomingDays(now.weekday, !todayAvailable)
+        getUpcomingDays(now.weekday, !todayAvailable, getEffectiveMinNotice())
       );
     }
 
@@ -688,9 +712,10 @@ export function initOrderForm({
   };
 
   const clampQuantityValue = (rawValue: string | number): number => {
+    const currentMax = getEffectiveMax();
     const value = Math.trunc(Number(rawValue));
     if (!Number.isFinite(value) || value < min) return min;
-    return Math.min(max, value);
+    return Math.min(currentMax, value);
   };
 
   const applyClampedQuantity = (rawValue: string | number) => {
@@ -883,6 +908,17 @@ export function initOrderForm({
 
   basket.subscribe((meta) => {
     updateOrderSummary();
+    const now = getBakeryNow();
+    const previousDay = daySelect.value;
+    refill(
+      daySelect,
+      'Select a day',
+      getUpcomingDays(now.weekday, !todayAvailable, getEffectiveMinNotice())
+    );
+    quantity.max = String(getEffectiveMax());
+    if (previousDay && !daySelect.value) {
+      updateChoices(now, { reconcile: true });
+    }
     if (meta?.source === 'menu' || meta?.source === 'drawer') {
       syncOrderDayToBasket();
     } else if (basket.size === 0) {
@@ -922,6 +958,17 @@ export function initOrderForm({
   itemSelect.addEventListener('change', () => {
     clearSubmittedStatus();
     if (itemSelect.value) clearFieldError(itemSelect);
+    const now = getBakeryNow();
+    const previousDay = daySelect.value;
+    refill(
+      daySelect,
+      'Select a day',
+      getUpcomingDays(now.weekday, !todayAvailable, getEffectiveMinNotice())
+    );
+    quantity.max = String(getEffectiveMax());
+    if (previousDay && !daySelect.value) {
+      updateChoices(now, { reconcile: true });
+    }
     updateOrderSummary();
   });
 
@@ -969,8 +1016,8 @@ export function initOrderForm({
     if (!quantityCheck.valid) {
       const quantityError =
         quantityCheck.reason === 'max'
-          ? `The most you can order here is ${max} per order. For more, send us a message.`
-          : `Please enter a whole number between ${min} and ${max}.`;
+          ? `The most you can order here is ${getEffectiveMax()} per order. For more, send us a message.`
+          : `Please enter a whole number between ${min} and ${getEffectiveMax()}.`;
       showOrderError(quantity, quantityError);
       return;
     }
@@ -987,15 +1034,16 @@ export function initOrderForm({
     clearFieldError(quantity);
     itemSelect.value = '';
     quantity.value = String(min);
+    quantity.max = String(getEffectiveMax());
     updateOrderSummary();
 
     if (result.alreadyAtMax) {
       showOrderStatus(
-        `${displayName} is already at the maximum of ${max} per order.`
+        `${displayName} is already at the maximum of ${getProductMax(selection.product, max)} per order.`
       );
     } else if (result.capped) {
       showOrderStatus(
-        `Updated ${displayName} to the maximum of ${max} per order.`
+        `Updated ${displayName} to the maximum of ${getProductMax(selection.product, max)} per order.`
       );
     } else if (result.incremented) {
       showOrderStatus(`Updated ${displayName} quantity to ${result.qty}.`);
@@ -1049,7 +1097,11 @@ export function initOrderForm({
     }
 
     const today = isTodayOrder();
-    const validUpcomingDays = getUpcomingDays(now.weekday, !todayAvailable);
+    const validUpcomingDays = getUpcomingDays(
+      now.weekday,
+      !todayAvailable,
+      getEffectiveMinNotice()
+    );
     const hasValidPreorderDay = validUpcomingDays.some(
       (option) => option.value === daySelect.value
     );
@@ -1217,6 +1269,7 @@ export function initOrderForm({
     clearSubmittedStatus();
     itemSelect.value = '';
     quantity.value = String(min);
+    quantity.max = String(getEffectiveMax());
     updateOrderSummary();
     syncAddMoreToggle();
     nameInput.focus();
