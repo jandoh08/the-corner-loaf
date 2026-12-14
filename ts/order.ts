@@ -1,47 +1,100 @@
-import { createBasketStore } from './basket.js';
-import { openingHours, PHONE_DISPLAY, weekdays } from './data.js';
+import {
+  createBasketStore,
+  formatVariantLabel,
+  makeBasketKey,
+  parseBasketKey,
+  type BasketEntry,
+  type FullBasketStore,
+} from './basket';
+import { openingHours, PHONE_DISPLAY, weekdays, type Weekday } from './data';
 import {
   buildWhatsAppUrl,
   createAccessiblePrice,
   createWhatsAppLink,
   findBakeItem,
   formatDayList,
-  formatPrice,
   formatSlotTime,
   getAvailableToday,
   getBakeryNow,
-  getItemsForDay,
+  getItemPrice,
+  getProductMax,
+  getPreOrderItemsForDay,
   isBeforeClosingToday,
+  isItemAvailableOnDay,
+  NowInput,
   validateCustomerName,
-} from './helpers.js';
+  type BakeryNow,
+  type PriceVariant,
+} from './helpers';
+import type { BakeItem } from './types';
+
+interface SelectOption {
+  value: string;
+  label: string;
+}
+
+interface SelectedProduct {
+  key: string;
+  product: BakeItem;
+  variant: PriceVariant;
+}
 
 const PICKUP_ADDRESS = '17 Boundary Road, East Legon';
 const SLOT_LENGTH = 0.5;
 const SUBMIT_COOLDOWN_MS = 1000;
 
-function populateSelect(select, placeholder, options) {
+function isWeekday(value: string): value is Weekday {
+  return weekdays.some((day) => day === value);
+}
+
+function populateSelect(
+  select: HTMLSelectElement,
+  placeholder: string,
+  options: readonly SelectOption[]
+): void {
   select.replaceChildren(new Option(placeholder, ''));
   options.forEach(({ value, label }) => {
     select.append(new Option(label, value));
   });
 }
 
-function spokenPrice(product) {
-  return `${product.price} cedis${product.priceUnit ? ` per ${product.priceUnit}` : ''}`;
+function toOptions(product: BakeItem): SelectOption[] {
+  if (product.pricing.kind === 'single') {
+    const unit = product.pricing.unitLabel
+      ? ` per ${product.pricing.unitLabel}`
+      : '';
+    return [
+      {
+        value: product.name,
+        label: `${product.name} (${product.pricing.price} cedis${unit})`,
+      },
+    ];
+  }
+
+  return [
+    {
+      value: makeBasketKey(product.name, 'slice'),
+      label: `${product.name} — Slice (${product.pricing.slicePrice} cedis per slice)`,
+    },
+    {
+      value: makeBasketKey(product.name, 'loaf'),
+      label: `${product.name} — Whole loaf (${product.pricing.loafPrice} cedis per loaf)`,
+    },
+  ];
 }
 
-function toOption(product) {
-  return {
-    value: product.name,
-    label: `${product.name} (${spokenPrice(product)})`,
-  };
+function getUnitLabel(product: BakeItem, variant: PriceVariant): string {
+  if (product.pricing.kind === 'single') {
+    return product.pricing.unitLabel ?? '';
+  }
+  return variant === 'loaf' ? 'loaf' : 'slice';
 }
 
-function getTimeSlots(day, after = 0) {
+function getTimeSlots(day: Weekday, after = 0): SelectOption[] {
   const hours = openingHours[day];
   if (!hours) return [];
 
-  const slots = [];
+  const slots: SelectOption[] = [];
 
   for (
     let time = hours.open;
@@ -57,19 +110,23 @@ function getTimeSlots(day, after = 0) {
   return slots;
 }
 
-function getUpcomingDays(weekday, includeNextSameDay = false) {
+function getUpcomingDays(
+  weekday: Weekday,
+  includeNextSameDay = false,
+  minNoticeDays = 1
+): SelectOption[] {
   const todayIndex = weekdays.indexOf(weekday);
-  const maxOffset = includeNextSameDay ? 7 : 6;
-  const days = [];
+  const span = includeNextSameDay ? 7 : 6;
+  const days: SelectOption[] = [];
 
-  for (let offset = 1; offset <= maxOffset; offset += 1) {
+  for (let offset = minNoticeDays; offset < minNoticeDays + span; offset += 1) {
     const day = weekdays[(todayIndex + offset) % 7];
 
     if (openingHours[day]) {
-      let label = day;
+      let label: string = day;
       if (offset === 1) {
         label = `Tomorrow (${day})`;
-      } else if (offset === 7) {
+      } else if (offset >= 7) {
         label = `Next ${day}`;
       }
 
@@ -80,15 +137,29 @@ function getUpcomingDays(weekday, includeNextSameDay = false) {
   return days;
 }
 
-function hasTodayAvailability(now) {
+function hasTodayAvailability(now: BakeryNow): boolean {
   return (
     isBeforeClosingToday(now) && getTimeSlots(now.weekday, now.time).length > 0
   );
 }
 
-export function initOrderForm({ basketStore, onEditBasket } = {}) {
+export function initOrderForm({
+  basketStore,
+  onEditBasket,
+}: {
+  basketStore?: FullBasketStore;
+  onEditBasket?: (trigger: HTMLElement) => void;
+} = {}): {
+  canOrderToday: (now?: NowInput) => boolean;
+  refreshAvailability: (now?: BakeryNow) => { switchedToPreorder: boolean };
+  applyPreferredDay: (info?: {
+    itemName?: string;
+    day?: string | null;
+  }) => void;
+  proceedFromBasket: () => void;
+} | null {
   const form = document.getElementById('order-form');
-  if (!form) return null;
+  if (!(form instanceof HTMLFormElement)) return null;
 
   const itemSelect = document.getElementById('order-item-select');
   const daySelect = document.getElementById('order-day');
@@ -102,16 +173,16 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
   const preorderRadio = form.querySelector('input[value="pre-order"]');
 
   if (
-    !itemSelect ||
-    !daySelect ||
+    !(itemSelect instanceof HTMLSelectElement) ||
+    !(daySelect instanceof HTMLSelectElement) ||
     !dayField ||
-    !timeSelect ||
-    !quantity ||
-    !nameInput ||
+    !(timeSelect instanceof HTMLSelectElement) ||
+    !(quantity instanceof HTMLInputElement) ||
+    !(nameInput instanceof HTMLInputElement) ||
     !help ||
     !status ||
-    !todayRadio ||
-    !preorderRadio
+    !(todayRadio instanceof HTMLInputElement) ||
+    !(preorderRadio instanceof HTMLInputElement)
   ) {
     return null;
   }
@@ -124,20 +195,27 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
   const summary = document.getElementById('order-summary');
   const summaryBody = document.getElementById('order-summary-body');
   const summaryTotal = document.getElementById('order-summary-total');
-  const submitButton = form.querySelector('button[type="submit"]');
+  const submitButton = form.querySelector<HTMLButtonElement>(
+    'button[type="submit"]'
+  );
 
   // Fall back to default bounds if min/max attributes are omitted in markup
   const min = Number(quantity.min) || 1;
   const max = Number(quantity.max) || 10;
 
   const basket = basketStore ?? createBasketStore({ min, max });
-  let currentWeekday = '';
+  let currentWeekday: Weekday | '' = '';
   let todayAvailable = true;
   let isSubmitting = false;
-  let cooldownId = null;
+  let cooldownId: ReturnType<typeof setTimeout> | null = null;
   let hasSubmittedStatus = false;
 
-  const validatedFields = [
+  const updateSubmitAvailability = () => {
+    if (!submitButton) return;
+    submitButton.disabled = isSubmitting || itemSelect.value !== '';
+  };
+
+  const validatedFields: Array<HTMLInputElement | HTMLSelectElement> = [
     nameInput,
     daySelect,
     timeSelect,
@@ -145,7 +223,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     quantity,
   ];
 
-  const isTodayOrder = () => todayRadio.checked;
+  const isTodayOrder = (): boolean => todayRadio.checked;
 
   const clearSubmittedStatus = () => {
     if (!hasSubmittedStatus) return;
@@ -159,16 +237,16 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     scheduleNotice.textContent = '';
   };
 
-  const showScheduleNotice = (message) => {
+  const showScheduleNotice = (message: string) => {
     if (!scheduleNotice) return;
     scheduleNotice.textContent = message;
     scheduleNotice.hidden = false;
   };
 
-  const clearFieldError = (field) => {
-    if (!field.hasAttribute('aria-invalid')) return;
+  const clearFieldError = (field: HTMLInputElement | HTMLSelectElement) => {
     field.removeAttribute('aria-invalid');
     field.removeAttribute('aria-describedby');
+    document.getElementById(`${field.id}-error`)?.remove();
 
     const hasRemainingInvalid = validatedFields.some((control) =>
       control.hasAttribute('aria-invalid')
@@ -184,6 +262,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     validatedFields.forEach((field) => {
       field.removeAttribute('aria-invalid');
       field.removeAttribute('aria-describedby');
+      document.getElementById(`${field.id}-error`)?.remove();
     });
 
     if (status.classList.contains('is-error')) {
@@ -192,19 +271,42 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     }
   };
 
-  const showOrderError = (field, message) => {
+  const showOrderError = (
+    field: HTMLInputElement | HTMLSelectElement,
+    message: string
+  ) => {
     hasSubmittedStatus = false;
-    if (addMoreSection && (field === itemSelect || field === quantity)) {
+    if (
+      addMoreSection instanceof HTMLDetailsElement &&
+      (field === itemSelect || field === quantity)
+    ) {
       addMoreSection.open = true;
     }
+    const fieldContainer = field.closest<HTMLElement>('.order-field');
+    if (!fieldContainer) {
+      throw new Error(`Missing order field container for "${field.id}".`);
+    }
+
+    const errorId = `${field.id}-error`;
+    let error = document.getElementById(errorId);
+    if (!error) {
+      error = document.createElement('p');
+      error.id = errorId;
+      error.className = 'order-field-error';
+      fieldContainer.appendChild(error);
+    }
+
+    status.replaceChildren();
+    status.classList.remove('is-error');
     field.setAttribute('aria-invalid', 'true');
-    field.setAttribute('aria-describedby', 'order-status');
-    status.classList.add('is-error');
-    status.textContent = message;
+    field.setAttribute('aria-describedby', errorId);
+    error.textContent = message;
     field.focus();
   };
 
-  const syncAddMoreToggle = ({ collapseIfPopulated = false } = {}) => {
+  const syncAddMoreToggle = ({
+    collapseIfPopulated = false,
+  }: { collapseIfPopulated?: boolean } = {}) => {
     const hasItems = basket.size > 0;
     itemSelect.required = !hasItems;
 
@@ -214,25 +316,69 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
         : 'Add an item';
     }
 
-    if (!addMoreSection) return;
-    if (!hasItems) {
-      addMoreSection.open = true;
-    } else if (collapseIfPopulated) {
-      addMoreSection.open = false;
-      itemSelect.value = '';
-      quantity.value = String(min);
+    if (addMoreSection instanceof HTMLDetailsElement) {
+      if (!hasItems) {
+        addMoreSection.open = true;
+      } else if (collapseIfPopulated) {
+        addMoreSection.open = false;
+        itemSelect.value = '';
+        quantity.value = String(min);
+        quantity.max = String(getEffectiveMax());
+      }
     }
+
+    updateSubmitAvailability();
   };
 
-  const showOrderStatus = (message) => {
+  const showOrderStatus = (message: string) => {
     hasSubmittedStatus = false;
     status.classList.remove('is-error');
     status.textContent = message;
   };
 
-  const getSelectedProduct = () => findBakeItem(itemSelect.value);
+  const getSelectedProduct = (): SelectedProduct | null => {
+    if (!itemSelect.value) return null;
+    const { name, variant } = parseBasketKey(itemSelect.value);
+    const product = findBakeItem(name);
+    if (!product) return null;
 
-  const parseQuantity = () => {
+    const resolvedVariant: PriceVariant =
+      product.pricing.kind === 'single'
+        ? 'single'
+        : variant === 'loaf'
+          ? 'loaf'
+          : 'slice';
+    return {
+      key: makeBasketKey(product.name, resolvedVariant),
+      product,
+      variant: resolvedVariant,
+    };
+  };
+
+  const getEffectiveMax = (): number => {
+    const selection = getSelectedProduct();
+    return selection ? getProductMax(selection.product, max) : max;
+  };
+
+  const getEffectiveMinNotice = (): number => {
+    let notice = 1;
+    basket.getEntries().forEach(({ product }) => {
+      if (product.preOrder.available) {
+        notice = Math.max(notice, product.preOrder.minNoticeDays);
+      }
+    });
+    const selection = getSelectedProduct();
+    if (selection?.product.preOrder.available) {
+      notice = Math.max(notice, selection.product.preOrder.minNoticeDays);
+    }
+    return notice;
+  };
+
+  const parseQuantity = (): {
+    valid: boolean;
+    value: number;
+    reason: '' | 'range' | 'max';
+  } => {
     if (quantity.validity?.badInput) {
       return { valid: false, value: NaN, reason: 'range' };
     }
@@ -244,14 +390,16 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       return { valid: false, value: parsed, reason: 'range' };
     }
 
-    if (parsed > max) {
+    if (parsed > getEffectiveMax()) {
       return { valid: false, value: parsed, reason: 'max' };
     }
 
     return { valid: true, value: parsed, reason: '' };
   };
 
-  const getAllowedItemsForActiveDay = (now) => {
+  const getAllowedItemsForActiveDay = (
+    now: BakeryNow
+  ): { items: BakeItem[]; dayLabel: string } | null => {
     if (isTodayOrder()) {
       return {
         items: getAvailableToday(now),
@@ -259,9 +407,9 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       };
     }
 
-    if (daySelect.value) {
+    if (isWeekday(daySelect.value)) {
       return {
-        items: getItemsForDay(daySelect.value),
+        items: getPreOrderItemsForDay(daySelect.value),
         dayLabel: `on ${daySelect.value}`,
       };
     }
@@ -269,24 +417,28 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     return null;
   };
 
-  const createSummaryRow = (product, qty) => {
+  const createSummaryRow = ({ product, variant, qty }: BasketEntry) => {
     const row = document.createElement('li');
     row.className = 'order-basket-item';
-    row.dataset.basketItem = product.name;
+    row.dataset.basketItem = makeBasketKey(product.name, variant);
 
     const label = document.createElement('span');
     label.className = 'order-basket-item-name';
-    label.textContent = `${qty} × ${product.name}`;
+    label.textContent = `${qty} × ${formatVariantLabel(product, variant)}`;
 
-    const subtotalEl = createAccessiblePrice(product.price * qty, {
-      className: 'order-basket-subtotal',
-    });
+    const subtotalEl = createAccessiblePrice(
+      getItemPrice(product, variant) * qty,
+      {
+        className: 'order-basket-subtotal',
+      }
+    );
 
     row.append(label, subtotalEl);
     return row;
   };
 
   const updateOrderSummary = () => {
+    updateSubmitAvailability();
     if (!summary || !summaryBody || !summaryTotal) return;
 
     const entries = basket.getEntries();
@@ -298,8 +450,8 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       const list = document.createElement('ul');
       list.className = 'order-basket-list';
 
-      entries.forEach(({ product, qty }) => {
-        list.appendChild(createSummaryRow(product, qty));
+      entries.forEach((entry) => {
+        list.appendChild(createSummaryRow(entry));
       });
 
       const headerRow = document.createElement('div');
@@ -330,8 +482,8 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       return;
     }
 
-    const product = getSelectedProduct();
-    if (!product) {
+    const selection = getSelectedProduct();
+    if (!selection) {
       summary.hidden = true;
       summaryBody.replaceChildren();
       summaryTotal.replaceChildren();
@@ -340,25 +492,30 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
 
     summary.hidden = false;
 
+    const { product, variant } = selection;
+    const unitPrice = getItemPrice(product, variant);
+    const unitLabel = getUnitLabel(product, variant);
+    const displayName = formatVariantLabel(product, variant);
+
     const quantityCheck = parseQuantity();
     const detail = document.createElement('p');
     detail.className = 'order-summary-detail';
 
     if (!quantityCheck.valid) {
       detail.replaceChildren(
-        `${product.name} (`,
-        createAccessiblePrice(product.price, { unit: product.priceUnit }),
+        `${displayName} (`,
+        createAccessiblePrice(unitPrice, { unit: unitLabel }),
         ')'
       );
       summaryBody.replaceChildren(detail);
-      summaryTotal.textContent = `Enter a quantity between ${min} and ${max} to see total.`;
+      summaryTotal.textContent = `Enter a quantity between ${min} and ${getEffectiveMax()} to see total.`;
       return;
     }
 
-    const total = product.price * quantityCheck.value;
+    const total = unitPrice * quantityCheck.value;
     detail.replaceChildren(
-      `${quantityCheck.value} × ${product.name} (`,
-      createAccessiblePrice(product.price, { unit: product.priceUnit }),
+      `${quantityCheck.value} × ${displayName} (`,
+      createAccessiblePrice(unitPrice, { unit: unitLabel }),
       ')'
     );
     summaryBody.replaceChildren(detail);
@@ -371,7 +528,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     );
   };
 
-  const reconcileBasketForCurrentDay = (now = getBakeryNow()) => {
+  const reconcileBasketForCurrentDay = (now = getBakeryNow()): string[] => {
     if (basket.size === 0) return [];
 
     const allowed = getAllowedItemsForActiveDay(now);
@@ -384,7 +541,9 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
 
     if (removed.length > 0) {
       showScheduleNotice(
-        `Removed ${formatDayList(removed)} — not baked ${allowed.dayLabel}.`
+        isTodayOrder()
+          ? `Removed ${formatDayList(removed)} — not baked ${allowed.dayLabel}.`
+          : `Removed ${formatDayList(removed)} — not available for pre-order ${allowed.dayLabel}.`
       );
     } else {
       clearScheduleNotice();
@@ -393,7 +552,11 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     return removed;
   };
 
-  const refill = (select, placeholder, options) => {
+  const refill = (
+    select: HTMLSelectElement,
+    placeholder: string,
+    options: readonly SelectOption[]
+  ) => {
     const sameOptions =
       select.options.length === options.length + 1 &&
       select.options[0].textContent === placeholder &&
@@ -428,20 +591,23 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     }
   };
 
-  const updateItems = (now, { reconcile = true } = {}) => {
-    let products = [];
+  const updateItems = (
+    now: BakeryNow = getBakeryNow(),
+    { reconcile = true }: { reconcile?: boolean } = {}
+  ) => {
+    let products: BakeItem[] = [];
     let placeholder = 'Select an item';
 
     if (isTodayOrder()) {
       products = getAvailableToday(now);
-    } else if (daySelect.value) {
-      products = getItemsForDay(daySelect.value);
+    } else if (isWeekday(daySelect.value)) {
+      products = getPreOrderItemsForDay(daySelect.value);
     } else {
       placeholder = 'Choose a collection day';
     }
 
-    refill(itemSelect, placeholder, products.map(toOption));
-    if (addItemButton) {
+    refill(itemSelect, placeholder, products.flatMap(toOptions));
+    if (addItemButton instanceof HTMLButtonElement) {
       addItemButton.disabled = itemSelect.disabled;
     }
     if (reconcile) {
@@ -450,14 +616,14 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     updateOrderSummary();
   };
 
-  const updateTimes = (now) => {
-    let slots = [];
+  const updateTimes = (now?: BakeryNow) => {
+    let slots: SelectOption[] = [];
     let placeholder = 'Select a time';
 
     if (isTodayOrder()) {
       const currentNow = now ?? getBakeryNow();
       slots = getTimeSlots(currentNow.weekday, currentNow.time);
-    } else if (daySelect.value) {
+    } else if (isWeekday(daySelect.value)) {
       slots = getTimeSlots(daySelect.value);
     } else {
       placeholder = 'Choose a collection day';
@@ -466,12 +632,18 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     refill(timeSelect, placeholder, slots);
   };
 
-  const updateChoices = (now, options) => {
+  const updateChoices = (
+    now: BakeryNow = getBakeryNow(),
+    options?: { reconcile?: boolean }
+  ) => {
     updateItems(now, options);
     updateTimes(now);
   };
 
-  const updateType = (now, options) => {
+  const updateType = (
+    now: BakeryNow = getBakeryNow(),
+    options?: { reconcile?: boolean }
+  ) => {
     const today = isTodayOrder();
 
     dayField.hidden = today;
@@ -488,11 +660,12 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     currentWeekday = now.weekday;
     todayAvailable = hasTodayAvailability(now);
     todayRadio.disabled = !todayAvailable;
+    quantity.max = String(getEffectiveMax());
     (todayAvailable ? todayRadio : preorderRadio).checked = true;
     refill(
       daySelect,
       'Select a day',
-      getUpcomingDays(now.weekday, !todayAvailable)
+      getUpcomingDays(now.weekday, !todayAvailable, getEffectiveMinNotice())
     );
     updateType(now, { reconcile: false });
     syncAddMoreToggle({ collapseIfPopulated: true });
@@ -506,12 +679,13 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     currentWeekday = now.weekday;
     todayAvailable = nextTodayAvailable;
     todayRadio.disabled = !todayAvailable;
+    quantity.max = String(getEffectiveMax());
 
     if (dayChanged || availabilityChanged) {
       refill(
         daySelect,
         'Select a day',
-        getUpcomingDays(now.weekday, !todayAvailable)
+        getUpcomingDays(now.weekday, !todayAvailable, getEffectiveMinNotice())
       );
     }
 
@@ -537,13 +711,14 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     return { switchedToPreorder: false };
   };
 
-  const clampQuantityValue = (rawValue) => {
+  const clampQuantityValue = (rawValue: string | number): number => {
+    const currentMax = getEffectiveMax();
     const value = Math.trunc(Number(rawValue));
     if (!Number.isFinite(value) || value < min) return min;
-    return Math.min(max, value);
+    return Math.min(currentMax, value);
   };
 
-  const applyClampedQuantity = (rawValue) => {
+  const applyClampedQuantity = (rawValue: string | number) => {
     quantity.value = String(clampQuantityValue(rawValue));
     clearFieldError(quantity);
     updateOrderSummary();
@@ -556,22 +731,28 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     }
     isSubmitting = false;
     submitButton?.removeAttribute('aria-disabled');
+    updateSubmitAvailability();
   };
 
   const startCooldown = () => {
     releaseCooldown();
     isSubmitting = true;
     submitButton?.setAttribute('aria-disabled', 'true');
+    updateSubmitAvailability();
     cooldownId = setTimeout(releaseCooldown, SUBMIT_COOLDOWN_MS);
   };
 
-  const getAvailableDayOptionValues = () =>
+  const getAvailableDayOptionValues = (): Weekday[] =>
     Array.from(daySelect.options)
       .map((option) => option.value)
-      .filter(Boolean);
+      .filter(isWeekday);
 
   // Quietly pre-configure the order form day when the user adds their first item from the menu.
-  const applyPreferredDay = ({ itemName, day } = {}) => {
+  const applyPreferredDay = ({
+    itemName,
+    day,
+  }: { itemName?: string; day?: string | null } = {}) => {
+    if (!itemName) return;
     const product = findBakeItem(itemName);
     if (!product) return;
 
@@ -581,7 +762,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
 
     const useToday =
       todayAvailable &&
-      product.days.includes(now.weekday) &&
+      isItemAvailableOnDay(product, now.weekday) &&
       (!day || day === now.weekday);
 
     if (useToday) {
@@ -590,14 +771,23 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       return;
     }
 
+    if (!product.preOrder.available) {
+      return;
+    }
+
     preorderRadio.checked = true;
     updateType(now, { reconcile: false });
 
     const upcoming = getAvailableDayOptionValues();
     const targetDay =
-      day && upcoming.includes(day) && product.days.includes(day)
+      day &&
+      isWeekday(day) &&
+      upcoming.includes(day) &&
+      isItemAvailableOnDay(product, day)
         ? day
-        : upcoming.find((candidate) => product.days.includes(candidate));
+        : upcoming.find((candidate) =>
+            isItemAvailableOnDay(product, candidate)
+          );
 
     if (targetDay) {
       daySelect.value = targetDay;
@@ -628,7 +818,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     const commonDays = basket.getCommonBakeDays();
     const upcoming = getAvailableDayOptionValues();
 
-    if (todayAvailable && commonDays.includes(now.weekday)) {
+    if (todayAvailable && commonDays.some((d) => d === now.weekday)) {
       todayRadio.checked = true;
       updateType(now, { reconcile: false });
       showScheduleNotice(
@@ -637,9 +827,15 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       return { conflict: false };
     }
 
-    const matchingUpcoming = upcoming.find((candidate) =>
-      commonDays.includes(candidate)
+    const allPreOrderable = entries.every(
+      ({ product }) => product.preOrder.available
     );
+    const matchingUpcoming = allPreOrderable
+      ? upcoming.find((candidate) =>
+          commonDays.some((day) => day === candidate)
+        )
+      : undefined;
+
     if (matchingUpcoming) {
       preorderRadio.checked = true;
       updateType(now, { reconcile: false });
@@ -653,16 +849,15 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       return { conflict: false };
     }
 
-    // No single day bakes every item together — warn clearly without silently dropping items while browsing.
     const unavailableHere = currentAllowed
       ? entries
           .filter(({ product }) => !currentAllowedSet.has(product.name))
           .map(({ product }) => product.name)
       : [];
 
-    if (unavailableHere.length > 0) {
+    if (unavailableHere.length > 0 && currentAllowed) {
       showScheduleNotice(
-        `${formatDayList(unavailableHere)} ${unavailableHere.length === 1 ? 'is' : 'are'} not baked ${currentAllowed.dayLabel}. Switch collection day or edit your basket before ordering.`
+        `${formatDayList(unavailableHere)} ${unavailableHere.length === 1 ? 'is' : 'are'} not available ${currentAllowed.dayLabel}. Switch collection day or edit your basket before ordering.`
       );
     } else {
       showScheduleNotice(
@@ -692,6 +887,8 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       });
     }
 
+    syncAddMoreToggle({ collapseIfPopulated: true });
+
     const focusTarget = !nameInput.value.trim()
       ? nameInput
       : !isTodayOrder() && !daySelect.value
@@ -701,7 +898,6 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
           : submitButton || itemSelect;
 
     focusTarget.focus({ preventScroll: true });
-    syncAddMoreToggle({ collapseIfPopulated: true });
   };
 
   setDefaults();
@@ -712,6 +908,17 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
 
   basket.subscribe((meta) => {
     updateOrderSummary();
+    const now = getBakeryNow();
+    const previousDay = daySelect.value;
+    refill(
+      daySelect,
+      'Select a day',
+      getUpcomingDays(now.weekday, !todayAvailable, getEffectiveMinNotice())
+    );
+    quantity.max = String(getEffectiveMax());
+    if (previousDay && !daySelect.value) {
+      updateChoices(now, { reconcile: true });
+    }
     if (meta?.source === 'menu' || meta?.source === 'drawer') {
       syncOrderDayToBasket();
     } else if (basket.size === 0) {
@@ -751,6 +958,17 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
   itemSelect.addEventListener('change', () => {
     clearSubmittedStatus();
     if (itemSelect.value) clearFieldError(itemSelect);
+    const now = getBakeryNow();
+    const previousDay = daySelect.value;
+    refill(
+      daySelect,
+      'Select a day',
+      getUpcomingDays(now.weekday, !todayAvailable, getEffectiveMinNotice())
+    );
+    quantity.max = String(getEffectiveMax());
+    if (previousDay && !daySelect.value) {
+      updateChoices(now, { reconcile: true });
+    }
     updateOrderSummary();
   });
 
@@ -788,8 +1006,8 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     clearSubmittedStatus();
     clearScheduleNotice();
 
-    const selectedProduct = getSelectedProduct();
-    if (!itemSelect.value || !selectedProduct) {
+    const selection = getSelectedProduct();
+    if (!itemSelect.value || !selection) {
       showOrderError(itemSelect, 'Please select an item to add.');
       return;
     }
@@ -798,49 +1016,53 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     if (!quantityCheck.valid) {
       const quantityError =
         quantityCheck.reason === 'max'
-          ? `The most you can order here is ${max} per order. For more, send us a message.`
-          : `Please enter a whole number between ${min} and ${max}.`;
+          ? `The most you can order here is ${getEffectiveMax()} per order. For more, send us a message.`
+          : `Please enter a whole number between ${min} and ${getEffectiveMax()}.`;
       showOrderError(quantity, quantityError);
       return;
     }
 
-    const result = basket.add(selectedProduct.name, quantityCheck.value, {
+    const displayName = formatVariantLabel(
+      selection.product,
+      selection.variant
+    );
+    const result = basket.add(selection.key, quantityCheck.value, {
       source: 'order-form',
+      variant: selection.variant,
     });
     clearFieldError(itemSelect);
     clearFieldError(quantity);
     itemSelect.value = '';
     quantity.value = String(min);
+    quantity.max = String(getEffectiveMax());
     updateOrderSummary();
 
     if (result.alreadyAtMax) {
       showOrderStatus(
-        `${selectedProduct.name} is already at the maximum of ${max} per order.`
+        `${displayName} is already at the maximum of ${getProductMax(selection.product, max)} per order.`
       );
     } else if (result.capped) {
       showOrderStatus(
-        `Updated ${selectedProduct.name} to the maximum of ${max} per order.`
+        `Updated ${displayName} to the maximum of ${getProductMax(selection.product, max)} per order.`
       );
     } else if (result.incremented) {
-      showOrderStatus(
-        `Updated ${selectedProduct.name} quantity to ${result.qty}.`
-      );
+      showOrderStatus(`Updated ${displayName} quantity to ${result.qty}.`);
     } else {
-      showOrderStatus(
-        `Added ${result.qty} × ${selectedProduct.name} to your basket.`
-      );
+      showOrderStatus(`Added ${result.qty} × ${displayName} to your basket.`);
     }
   });
 
   summary?.addEventListener('click', (event) => {
-    const editBtn = event.target.closest('[data-edit-basket]');
+    if (!(event.target instanceof Element)) return;
+    const editBtn = event.target.closest<HTMLElement>('[data-edit-basket]');
     if (!editBtn) return;
 
     onEditBasket?.(editBtn);
   });
 
   form.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-step]');
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLElement>('[data-step]');
     if (!button) return;
 
     clearSubmittedStatus();
@@ -858,10 +1080,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     const previousTime = timeSelect.value;
     const { switchedToPreorder } = refreshAvailability(now);
 
-    validatedFields.forEach((field) => {
-      field.removeAttribute('aria-invalid');
-      field.removeAttribute('aria-describedby');
-    });
+    validatedFields.forEach(clearFieldError);
 
     if (switchedToPreorder) {
       showOrderError(
@@ -878,7 +1097,11 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     }
 
     const today = isTodayOrder();
-    const validUpcomingDays = getUpcomingDays(now.weekday, !todayAvailable);
+    const validUpcomingDays = getUpcomingDays(
+      now.weekday,
+      !todayAvailable,
+      getEffectiveMinNotice()
+    );
     const hasValidPreorderDay = validUpcomingDays.some(
       (option) => option.value === daySelect.value
     );
@@ -898,21 +1121,30 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
         showOrderError(
           itemSelect,
           removedOnSubmit.length === 1
-            ? 'Your previous item is not baked on the selected day. Please add an available item.'
-            : 'Your previous items are not baked on the selected day. Please add an available item.'
+            ? 'Your previous item is not available on the selected day. Please add an available item.'
+            : 'Your previous items are not available on the selected day. Please add an available item.'
         );
       } else {
         hasSubmittedStatus = false;
         status.classList.add('is-error');
-        status.textContent = `${formatDayList(removedOnSubmit)} ${removedOnSubmit.length === 1 ? 'was' : 'were'} removed because ${removedOnSubmit.length === 1 ? 'it is' : 'they are'} not baked on the selected day. Please review your order and submit again.`;
-        submitButton?.focus();
+        status.textContent = `${formatDayList(removedOnSubmit)} ${removedOnSubmit.length === 1 ? 'was' : 'were'} removed because ${removedOnSubmit.length === 1 ? 'it is' : 'they are'} not available on the selected day. Please review your order and submit again.`;
+        if (submitButton?.disabled) {
+          if (addMoreSection instanceof HTMLDetailsElement) {
+            addMoreSection.open = true;
+          }
+          itemSelect.focus();
+        } else {
+          submitButton?.focus();
+        }
       }
       return;
     }
 
     const validSlots = today
       ? getTimeSlots(now.weekday, now.time)
-      : getTimeSlots(daySelect.value);
+      : isWeekday(daySelect.value)
+        ? getTimeSlots(daySelect.value)
+        : [];
     const hasValidTimeSlot = validSlots.some(
       (slot) => slot.value === timeSelect.value
     );
@@ -931,59 +1163,43 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
       return;
     }
 
-    const selectedProduct = getSelectedProduct();
-    if (basket.size === 0 && (!itemSelect.value || !selectedProduct)) {
+    const selection = getSelectedProduct();
+    if (selection) {
       showOrderError(
         itemSelect,
-        'Please select or add at least one item to order.'
+        `Click "Add to basket" to include ${formatVariantLabel(selection.product, selection.variant)} in your order.`
       );
       return;
     }
 
-    if (basket.size > 0 && selectedProduct) {
+    if (basket.size === 0) {
       showOrderError(
         itemSelect,
-        `Click "Add to basket" to include ${selectedProduct.name}, or clear the item selector before sending.`
+        'Please add at least one item to the basket before sending.'
       );
       return;
     }
 
-    const finalLines = new Map();
-    basket.getEntries().forEach(({ product, qty }) => {
-      finalLines.set(product.name, qty);
-    });
-
-    if (basket.size === 0 && selectedProduct) {
-      const quantityCheck = parseQuantity();
-      if (!quantityCheck.valid) {
-        const quantityError =
-          quantityCheck.reason === 'max'
-            ? `The most you can order here is ${max} per order. For more, send us a message.`
-            : `Please enter a whole number between ${min} and ${max}.`;
-        showOrderError(quantity, quantityError);
-        return;
-      }
-
-      finalLines.set(selectedProduct.name, quantityCheck.value);
-    }
+    const finalLines: BasketEntry[] = basket.getEntries();
 
     const allowed = getAllowedItemsForActiveDay(now);
     const allowedNames = new Set(
       (allowed?.items ?? []).map((product) => product.name)
     );
-    const unavailable = Array.from(finalLines.keys()).filter(
-      (itemName) => !allowedNames.has(itemName)
-    );
+    const unavailable = finalLines
+      .filter(({ product }) => !allowedNames.has(product.name))
+      .map(({ product }) => product.name);
+
     if (unavailable.length > 0) {
       basket.reconcileAllowed(allowedNames, { source: 'submit-guard' });
       showScheduleNotice(
-        `Removed ${formatDayList(unavailable)} — not baked ${allowed?.dayLabel ?? 'on this day'}.`
+        `Removed ${formatDayList(unavailable)} — not available ${allowed?.dayLabel ?? 'on this day'}.`
       );
       showOrderError(
         itemSelect,
         unavailable.length === 1
-          ? 'An item in your basket is not baked on the selected day. Please review your order.'
-          : 'Some items in your basket are not baked on the selected day. Please review your order.'
+          ? 'An item in your basket is not available on the selected day. Please review your order.'
+          : 'Some items in your basket are not available on the selected day. Please review your order.'
       );
       return;
     }
@@ -991,14 +1207,15 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     startCooldown();
 
     let grandTotal = 0;
-    const itemLines = [];
-    finalLines.forEach((qty, itemName) => {
-      const product = findBakeItem(itemName);
-      if (!product) return;
-      const lineTotal = product.price * qty;
+    const itemLines: string[] = [];
+    finalLines.forEach(({ product, variant, qty }) => {
+      const unitPrice = getItemPrice(product, variant);
+      const unitLabel = getUnitLabel(product, variant);
+      const lineTotal = unitPrice * qty;
       grandTotal += lineTotal;
+      const unitText = unitLabel ? ` / ${unitLabel}` : '';
       itemLines.push(
-        `  - ${qty} × ${product.name} (${formatPrice(product)}) = GH₵ ${lineTotal}`
+        `  - ${qty} × ${formatVariantLabel(product, variant)} (GH₵ ${unitPrice}${unitText}) = GH₵ ${lineTotal}`
       );
     });
 
@@ -1044,6 +1261,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
   });
 
   status.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
     if (!event.target.closest('[data-order-reset]')) return;
     basket.clear({ source: 'order-reset' });
     clearScheduleNotice();
@@ -1051,6 +1269,7 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
     clearSubmittedStatus();
     itemSelect.value = '';
     quantity.value = String(min);
+    quantity.max = String(getEffectiveMax());
     updateOrderSummary();
     syncAddMoreToggle();
     nameInput.focus();
@@ -1059,7 +1278,8 @@ export function initOrderForm({ basketStore, onEditBasket } = {}) {
   window.addEventListener('pagehide', releaseCooldown);
 
   return {
-    canOrderToday: (now = getBakeryNow()) => hasTodayAvailability(now),
+    canOrderToday: (now: NowInput = getBakeryNow()) =>
+      hasTodayAvailability(now instanceof Date ? getBakeryNow(now) : now),
     refreshAvailability,
     applyPreferredDay,
     proceedFromBasket,
