@@ -189,9 +189,13 @@ function groupDays(): Array<{ days: Weekday[]; text: string }> {
 }
 
 function formatDayRange(days: readonly Weekday[]): string {
-  if (days.length === 1) return days[0];
-  if (days.length === 2) return `${days[0]} and ${days[1]}`;
-  return `${days[0]} to ${days.at(-1)}`;
+  const first = days[0];
+  if (!first) return '';
+  if (days.length === 1) return first;
+  const last = days.at(-1);
+  if (!last) return '';
+  if (days.length === 2) return `${first} and ${last}`;
+  return `${first} to ${last}`;
 }
 
 export function renderOpeningHours(): void {

@@ -21,7 +21,7 @@ import {
   getPreOrderItemsForDay,
   isBeforeClosingToday,
   isItemAvailableOnDay,
-  NowInput,
+  type NowInput,
   validateCustomerName,
   type BakeryNow,
   type PriceVariant,
@@ -121,6 +121,9 @@ function getUpcomingDays(
 
   for (let offset = minNoticeDays; offset < minNoticeDays + span; offset += 1) {
     const day = weekdays[(todayIndex + offset) % 7];
+    if (!day) {
+      throw new RangeError('Unable to resolve the next collection day.');
+    }
 
     if (openingHours[day]) {
       let label: string = day;
@@ -557,14 +560,17 @@ export function initOrderForm({
     placeholder: string,
     options: readonly SelectOption[]
   ) => {
+    const placeholderOption = select.options.item(0);
     const sameOptions =
       select.options.length === options.length + 1 &&
-      select.options[0].textContent === placeholder &&
-      options.every(
-        (option, index) =>
-          select.options[index + 1].value === option.value &&
-          select.options[index + 1].textContent === option.label
-      );
+      placeholderOption?.textContent === placeholder &&
+      options.every((option, index) => {
+        const optionElement = select.options.item(index + 1);
+        return (
+          optionElement?.value === option.value &&
+          optionElement.textContent === option.label
+        );
+      });
 
     if (sameOptions) {
       select.disabled = options.length === 0;

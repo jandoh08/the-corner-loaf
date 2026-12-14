@@ -21,6 +21,8 @@ export function initActiveNav(): void {
   });
 
   if (!sections.length) return;
+  const firstSection = sections[0];
+  if (!firstSection) return;
 
   let activeSection: HTMLElement | null = null;
 
@@ -134,7 +136,7 @@ export function initActiveNav(): void {
     });
   });
 
-  setActiveSection(sections[0]);
+  setActiveSection(firstSection);
   observe();
 
   window.addEventListener('pagehide', disconnect);

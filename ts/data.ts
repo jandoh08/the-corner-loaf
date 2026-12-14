@@ -37,6 +37,7 @@ export const bakeItems: readonly BakeItem[] = [
     imageAlt: 'Sourdough loaf with a floured, scored crust',
     ingredients: 'Unbleached wheat flour, water, sourdough starter, sea salt',
     allergens: ['Wheat (gluten)'],
+    dietaryPreferences: ['Vegetarian', 'Vegan'],
     dietaryNote: 'Vegan & dairy-free',
   },
   {
@@ -53,6 +54,7 @@ export const bakeItems: readonly BakeItem[] = [
     imageAlt: 'Hearty whole wheat bread loaf with a textured crust',
     ingredients: 'Whole wheat flour, water, honey, yeast, sunflower oil, salt',
     allergens: ['Wheat (gluten)'],
+    dietaryPreferences: ['Vegetarian'],
     dietaryNote: 'Dairy-free',
   },
   {
@@ -67,6 +69,7 @@ export const bakeItems: readonly BakeItem[] = [
     ingredients:
       'Wheat flour, sugar, butter, milk, eggs, nutmeg, vegetable oil',
     allergens: ['Wheat (gluten)', 'Dairy', 'Eggs'],
+    dietaryPreferences: [],
   },
   {
     id: 'butter-croissants',
@@ -80,6 +83,7 @@ export const bakeItems: readonly BakeItem[] = [
     ingredients:
       'Wheat flour, cultured butter, milk, sugar, yeast, egg wash, salt',
     allergens: ['Wheat (gluten)', 'Dairy', 'Eggs'],
+    dietaryPreferences: ['Vegetarian'],
     dietaryNote: 'Vegetarian',
   },
   {
@@ -95,6 +99,7 @@ export const bakeItems: readonly BakeItem[] = [
     ingredients:
       'Ripe bananas, wheat flour, eggs, butter, brown sugar, baking soda',
     allergens: ['Wheat (gluten)', 'Eggs', 'Dairy'],
+    dietaryPreferences: ['Vegetarian'],
     dietaryNote: 'Vegetarian',
   },
   {
@@ -110,6 +115,7 @@ export const bakeItems: readonly BakeItem[] = [
     ingredients:
       'Wheat flour, butter, minced beef, potatoes, carrots, onions, spices',
     allergens: ['Wheat (gluten)', 'Dairy'],
+    dietaryPreferences: [],
     dietaryNote: 'Contains beef',
   },
 ];

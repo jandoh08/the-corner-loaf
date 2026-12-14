@@ -697,6 +697,7 @@ export function initBasketDrawer({
 
       const first = focusables[0];
       const last = focusables.at(-1);
+      if (!first) return;
 
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();

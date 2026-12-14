@@ -5,6 +5,7 @@ import { initInfoBarHeight } from './info-bar';
 import { initActiveNav } from './nav';
 import { initOrderForm } from './order';
 import { initBakes } from './today';
+import type { NowInput } from './helpers';
 
 function initSafely<T>(initializer: () => T, name: string): T | null {
   try {
@@ -21,19 +22,22 @@ function initSafely<T>(initializer: () => T, name: string): T | null {
 const basketStore =
   initSafely(() => createBasketStore(), 'basket store') ?? undefined;
 
-const orderController = initSafely(
+let orderController: ReturnType<typeof initOrderForm> | null = null;
+let basketDrawer: ReturnType<typeof initBasketDrawer> | null = null;
+
+orderController = initSafely(
   () =>
     initOrderForm({
-      basketStore,
+      ...(basketStore ? { basketStore } : {}),
       onEditBasket: (triggerEl) => basketDrawer?.open(triggerEl),
     }),
   'order form'
 );
 
-const basketDrawer = initSafely(
+basketDrawer = initSafely(
   () =>
     initBasketDrawer({
-      store: basketStore,
+      ...(basketStore ? { store: basketStore } : {}),
       onProceedToOrder: () => orderController?.proceedFromBasket(),
       onBrowseMenu: () => {
         const menu = document.getElementById('menu-section');
@@ -50,13 +54,18 @@ const basketDrawer = initSafely(
   'basket drawer'
 );
 
+const currentOrderController = orderController;
+
 const bakesController = initSafely(
   () =>
     initBakes({
-      basketStore,
-      canOrderToday: orderController
-        ? (now) => orderController.canOrderToday(now)
-        : undefined,
+      ...(basketStore ? { basketStore } : {}),
+      ...(currentOrderController
+        ? {
+            canOrderToday: (now: NowInput) =>
+              currentOrderController.canOrderToday(now),
+          }
+        : {}),
       onFirstBasketAdd: (selection) =>
         orderController?.applyPreferredDay(selection),
       onAnnounce: (message) => basketDrawer?.announce(message),

@@ -7,7 +7,7 @@ import {
   WHATSAPP_NUMBER,
   type Weekday,
 } from './data';
-import type { BakeDay, BakeItem, BakeSchedule } from './types';
+import type { BakeDay, BakeItem, BakeSchedule, MonthDay } from './types';
 
 export interface BakeryNow {
   weekday: Weekday;
@@ -106,7 +106,7 @@ export function createAccessibleBakePrice(
 ): HTMLSpanElement {
   if (product.pricing.kind === 'single') {
     return createAccessiblePrice(product.pricing.price, {
-      unit: product.pricing.unitLabel,
+      ...(product.pricing.unitLabel ? { unit: product.pricing.unitLabel } : {}),
       className,
     });
   }
@@ -152,8 +152,13 @@ export function formatSlotTime(decimalHour: number): string {
 }
 
 function getAccraUtcFallback(date: Date): BakeryNow {
+  const weekday = weekdays[date.getUTCDay()];
+  if (!weekday) {
+    throw new RangeError('Unable to resolve bakery weekday from UTC date.');
+  }
+
   return {
-    weekday: weekdays[date.getUTCDay()],
+    weekday,
     time: date.getUTCHours() + date.getUTCMinutes() / 60,
   };
 }
@@ -225,6 +230,9 @@ function findNextOpenDay(weekday: Weekday): NextOpenDay | null {
 
   for (let offset = 1; offset <= 7; offset += 1) {
     const day = weekdays[(todayIndex + offset) % 7];
+    if (!day) {
+      throw new RangeError('Unable to resolve the next weekday.');
+    }
     const hours = openingHours[day];
 
     if (hours && isBakeDay(day)) {
@@ -303,49 +311,56 @@ export function findBakeItem(name: string): BakeItem | null {
 
 export function getProductMax(product: BakeItem, fallbackMax = 10): number {
   if (!product.preOrder.available) return fallbackMax;
-  return Math.max(1, Math.trunc(product.preOrder.maxQuantity));
+  const { maxQuantity } = product.preOrder;
+  if (!Number.isInteger(maxQuantity) || maxQuantity < 1) {
+    throw new RangeError(
+      `Pre-order max quantity for ${product.name} must be a positive integer.`
+    );
+  }
+  return Math.min(fallbackMax, maxQuantity);
 }
 
-export function getBakeryDateKey(date: Date = new Date()): string {
+export function getBakeryMonthDay(date: Date = new Date()): MonthDay {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
-    throw new RangeError('Invalid date provided to getBakeryDateKey');
+    throw new RangeError('Invalid date provided to getBakeryMonthDay');
   }
 
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
-      year: 'numeric',
       month: '2-digit',
       day: '2-digit',
       timeZone: bakeryTimeZone,
     }).formatToParts(date);
-    const year = parts.find((p) => p.type === 'year')?.value;
     const month = parts.find((p) => p.type === 'month')?.value;
     const day = parts.find((p) => p.type === 'day')?.value;
-    if (year && month && day) return `${year}-${month}-${day}`;
+    if (month && day) return `${month}-${day}` as MonthDay;
   } catch {
     // Fallback to UTC (Africa/Accra is UTC+0 year-round).
   }
 
-  const y = date.getUTCFullYear();
   const m = String(date.getUTCMonth() + 1).padStart(2, '0');
   const d = String(date.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return `${m}-${d}` as MonthDay;
 }
 
 export function isBakeItemActiveOnDate(
   product: BakeItem,
-  dateKey: string = getBakeryDateKey()
+  monthDay: MonthDay = getBakeryMonthDay()
 ): boolean {
   if (product.schedule.kind !== 'seasonal') return true;
-  return product.schedule.from <= dateKey && dateKey <= product.schedule.until;
+
+  const { from, until } = product.schedule;
+  return from <= until
+    ? from <= monthDay && monthDay <= until
+    : monthDay >= from || monthDay <= until;
 }
 
 export function isItemAvailableOnDay(
   product: BakeItem,
   day: Weekday,
-  dateKey: string = getBakeryDateKey()
+  monthDay: MonthDay = getBakeryMonthDay()
 ): boolean {
-  if (!isBakeDay(day) || !isBakeItemActiveOnDate(product, dateKey)) {
+  if (!isBakeDay(day) || !isBakeItemActiveOnDate(product, monthDay)) {
     return false;
   }
 
@@ -363,18 +378,18 @@ export function isItemAvailableOnDay(
 
 export function getItemsForDay(
   day: Weekday,
-  dateKey: string = getBakeryDateKey()
+  monthDay: MonthDay = getBakeryMonthDay()
 ): BakeItem[] {
   return bakeItems.filter((product) =>
-    isItemAvailableOnDay(product, day, dateKey)
+    isItemAvailableOnDay(product, day, monthDay)
   );
 }
 
 export function getPreOrderItemsForDay(
   day: Weekday,
-  dateKey: string = getBakeryDateKey()
+  monthDay: MonthDay = getBakeryMonthDay()
 ): BakeItem[] {
-  return getItemsForDay(day, dateKey).filter(
+  return getItemsForDay(day, monthDay).filter(
     (product) => product.preOrder.available
   );
 }
@@ -393,8 +408,12 @@ export function isBeforeClosingToday(nowOrDate?: NowInput): boolean {
 
 export function formatDayList(days: readonly string[]): string {
   if (days.length === 0) return '';
-  if (days.length === 1) return days[0];
-  return `${days.slice(0, -1).join(', ')} & ${days.at(-1)}`;
+  const first = days[0];
+  if (!first) return '';
+  if (days.length === 1) return first;
+  const last = days.at(-1);
+  if (!last) return '';
+  return `${days.slice(0, -1).join(', ')} & ${last}`;
 }
 
 export function formatBakeSchedule(schedule: BakeSchedule): string {
@@ -425,7 +444,11 @@ export function getDefaultDay(nowOrDate?: NowInput): {
   }
 
   const next = findNextOpenDay(weekday);
-  return { day: next ? next.day : bakeDays[0], isToday: false };
+  const firstBakeDay = bakeDays[0];
+  if (!next && !firstBakeDay) {
+    throw new RangeError('No bake day is configured.');
+  }
+  return { day: next ? next.day : firstBakeDay, isToday: false };
 }
 
 export function getNextBakeDay(day: BakeDay): BakeDay | null {
@@ -433,6 +456,9 @@ export function getNextBakeDay(day: BakeDay): BakeDay | null {
 
   for (let offset = 1; offset <= bakeDays.length; offset += 1) {
     const candidate = bakeDays[(startIndex + offset) % bakeDays.length];
+    if (!candidate) {
+      throw new RangeError('Unable to resolve the next bake day.');
+    }
 
     if (getItemsForDay(candidate).length > 0) {
       return candidate;

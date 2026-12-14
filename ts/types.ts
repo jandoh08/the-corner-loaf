@@ -2,9 +2,10 @@ import type { BakeDay } from './data';
 
 export type { BakeDay };
 
-export type DateKey = `${number}-${number}-${number}`;
+export type MonthDay = `${number}${number}-${number}${number}`;
 
 export type Allergen = 'Wheat (gluten)' | 'Dairy' | 'Eggs';
+export type DietaryPreference = 'Vegetarian' | 'Vegan';
 
 export type BakeSchedule =
   | { kind: 'daily' }
@@ -12,8 +13,8 @@ export type BakeSchedule =
   | {
       kind: 'seasonal';
       season: string;
-      from: DateKey;
-      until: DateKey;
+      from: MonthDay;
+      until: MonthDay;
       days: 'daily' | readonly [BakeDay, ...BakeDay[]];
     };
 
@@ -36,5 +37,6 @@ export interface BakeItem {
   imageAlt: string;
   ingredients: string;
   allergens: readonly Allergen[];
+  dietaryPreferences?: readonly DietaryPreference[];
   dietaryNote?: string;
 }
