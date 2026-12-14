@@ -1,30 +1,34 @@
-import { createBasketStore, initBasketDrawer } from './basket.js';
-import { initContactForm, renderOpeningHours } from './contact.js';
-import { initHeroStatus } from './hero.js';
-import { initInfoBarHeight } from './info-bar.js';
-import { initActiveNav } from './nav.js';
-import { initOrderForm } from './order.js';
-import { initBakes } from './today.js';
+import { createBasketStore, initBasketDrawer } from './basket';
+import { initContactForm, renderOpeningHours } from './contact';
+import { initHeroStatus } from './hero';
+import { initInfoBarHeight } from './info-bar';
+import { initActiveNav } from './nav';
+import { initOrderForm } from './order';
+import { initBakes } from './today';
+import type { NowInput } from './helpers';
 
-function initSafely(initializer, name) {
+function initSafely<T>(initializer: () => T, name: string): T | null {
   try {
     return initializer();
   } catch (error) {
     if (import.meta.env.DEV) {
+      // eslint-disable-next-line no-console
       console.error(`[init] ${name} failed`, error);
     }
     return null;
   }
 }
 
-const basketStore = initSafely(() => createBasketStore(), 'basket store');
+const basketStore =
+  initSafely(() => createBasketStore(), 'basket store') ?? undefined;
 
-let basketDrawer = null;
+let orderController: ReturnType<typeof initOrderForm> | null = null;
+let basketDrawer: ReturnType<typeof initBasketDrawer> | null = null;
 
-const orderController = initSafely(
+orderController = initSafely(
   () =>
     initOrderForm({
-      basketStore,
+      ...(basketStore ? { basketStore } : {}),
       onEditBasket: (triggerEl) => basketDrawer?.open(triggerEl),
     }),
   'order form'
@@ -33,7 +37,7 @@ const orderController = initSafely(
 basketDrawer = initSafely(
   () =>
     initBasketDrawer({
-      store: basketStore,
+      ...(basketStore ? { store: basketStore } : {}),
       onProceedToOrder: () => orderController?.proceedFromBasket(),
       onBrowseMenu: () => {
         const menu = document.getElementById('menu-section');
@@ -50,13 +54,18 @@ basketDrawer = initSafely(
   'basket drawer'
 );
 
+const currentOrderController = orderController;
+
 const bakesController = initSafely(
   () =>
     initBakes({
-      basketStore,
-      canOrderToday: orderController
-        ? (now) => orderController.canOrderToday(now)
-        : undefined,
+      ...(basketStore ? { basketStore } : {}),
+      ...(currentOrderController
+        ? {
+            canOrderToday: (now: NowInput) =>
+              currentOrderController.canOrderToday(now),
+          }
+        : {}),
       onFirstBasketAdd: (selection) =>
         orderController?.applyPreferredDay(selection),
       onAnnounce: (message) => basketDrawer?.announce(message),

@@ -87,6 +87,12 @@ select.form-field {
   cursor: wait;
 }
 
+.order-form .form-submit:disabled:not([aria-disabled='true']) {
+  background-color: var(--border-color);
+  color: var(--muted-text-color);
+  cursor: not-allowed;
+}
+
 .form-status {
   margin: 0;
   color: var(--secondary-color);

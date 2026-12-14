@@ -1,89 +1,121 @@
-export const weekdays = [
-  'Sunday',
+import type { BakeItem } from './types';
+
+export interface OpeningHours {
+  open: number;
+  close: number;
+}
+
+export const bakeDays = [
   'Monday',
   'Tuesday',
   'Wednesday',
   'Thursday',
   'Friday',
   'Saturday',
-];
-export const bakeDays = weekdays.slice(1);
-export const ALL_BAKES = 'All Bakes';
+] as const;
+
+export type BakeDay = (typeof bakeDays)[number];
+
+export const weekdays = ['Sunday', ...bakeDays] as const;
+
+export type Weekday = (typeof weekdays)[number];
+
+export const ALL_BAKES = 'All Bakes' as const;
 
 const baseUrl = import.meta.env.BASE_URL;
 
-export const bakeItems = [
+export const bakeItems: readonly BakeItem[] = [
   {
+    id: 'sourdough-loaf',
     name: 'Sourdough Loaf',
     description:
       'Classic long-ferment sourdough, crusty outside and chewy inside.',
-    price: 35,
-    days: ['Tuesday', 'Friday'],
+    schedule: { kind: 'specific-days', days: ['Tuesday', 'Friday'] },
+    pricing: { kind: 'single', price: 35 },
+    preOrder: { available: true, minNoticeDays: 1, maxQuantity: 10 },
     image: `${baseUrl}images/sourdough-loaf.webp`,
     imageAlt: 'Sourdough loaf with a floured, scored crust',
     ingredients: 'Unbleached wheat flour, water, sourdough starter, sea salt',
     allergens: ['Wheat (gluten)'],
+    dietaryPreferences: ['Vegetarian', 'Vegan'],
     dietaryNote: 'Vegan & dairy-free',
   },
   {
+    id: 'whole-wheat-loaf',
     name: 'Whole Wheat Loaf',
     description: 'Dense, nutty whole wheat. Great for toast and sandwiches.',
-    price: 28,
-    days: ['Monday', 'Wednesday', 'Friday'],
+    schedule: {
+      kind: 'specific-days',
+      days: ['Monday', 'Wednesday', 'Friday'],
+    },
+    pricing: { kind: 'single', price: 28 },
+    preOrder: { available: true, minNoticeDays: 1, maxQuantity: 10 },
     image: `${baseUrl}images/whole-wheat-loaf.webp`,
     imageAlt: 'Hearty whole wheat bread loaf with a textured crust',
     ingredients: 'Whole wheat flour, water, honey, yeast, sunflower oil, salt',
     allergens: ['Wheat (gluten)'],
+    dietaryPreferences: ['Vegetarian'],
     dietaryNote: 'Dairy-free',
   },
   {
+    id: 'chin-chin',
     name: 'Chin Chin',
     description: 'Crunchy, lightly sweetened. Comes in a bag of 200g.',
-    price: 20,
-    days: bakeDays,
+    schedule: { kind: 'daily' },
+    pricing: { kind: 'single', price: 20, unitLabel: '200g bag' },
+    preOrder: { available: true, minNoticeDays: 1, maxQuantity: 10 },
     image: `${baseUrl}images/chin-chin.webp`,
     imageAlt: 'Crunchy golden-brown chin chin snack pieces',
     ingredients:
       'Wheat flour, sugar, butter, milk, eggs, nutmeg, vegetable oil',
     allergens: ['Wheat (gluten)', 'Dairy', 'Eggs'],
+    dietaryPreferences: [],
   },
   {
+    id: 'butter-croissants',
     name: 'Butter Croissants',
     description: 'Buttery, flaky croissants. Baked fresh in the morning only.',
-    price: 18,
-    days: ['Saturday'],
+    schedule: { kind: 'specific-days', days: ['Saturday'] },
+    pricing: { kind: 'single', price: 18 },
+    preOrder: { available: false, reason: 'Baked fresh in the morning only' },
     image: `${baseUrl}images/butter-croissants.webp`,
     imageAlt: 'Flaky, golden-brown baked butter croissants',
     ingredients:
       'Wheat flour, cultured butter, milk, sugar, yeast, egg wash, salt',
-    allergens: ['Wheat (gluten)', 'Dairy (butter)', 'Eggs'],
+    allergens: ['Wheat (gluten)', 'Dairy', 'Eggs'],
+    dietaryPreferences: ['Vegetarian'],
     dietaryNote: 'Vegetarian',
   },
   {
+    id: 'banana-bread',
     name: 'Banana Bread',
     description:
       'Moist banana bread, not too sweet. Sold by the slice or full loaf.',
-    price: 15,
-    priceUnit: 'slice',
-    days: ['Thursday', 'Saturday'],
+    schedule: { kind: 'specific-days', days: ['Thursday', 'Saturday'] },
+    pricing: { kind: 'slice-and-loaf', slicePrice: 15, loafPrice: 50 },
+    preOrder: { available: true, minNoticeDays: 1, maxQuantity: 10 },
     image: `${baseUrl}images/banana-bread.webp`,
     imageAlt: 'Banana bread loaf sliced to show its soft crumb',
     ingredients:
       'Ripe bananas, wheat flour, eggs, butter, brown sugar, baking soda',
     allergens: ['Wheat (gluten)', 'Eggs', 'Dairy'],
+    dietaryPreferences: ['Vegetarian'],
     dietaryNote: 'Vegetarian',
   },
   {
+    id: 'meat-pies',
     name: 'Meat Pies',
     description:
       'Short-crust pastry filled with spiced minced meat and vegetables.',
-    price: 12,
-    days: ['Wednesday', 'Friday'],
+    schedule: { kind: 'specific-days', days: ['Wednesday', 'Friday'] },
+    pricing: { kind: 'single', price: 12 },
+    preOrder: { available: true, minNoticeDays: 1, maxQuantity: 10 },
     image: `${baseUrl}images/meat-pie.webp`,
     imageAlt: 'Meat pie with crimped flaky pastry edges',
     ingredients:
       'Wheat flour, butter, minced beef, potatoes, carrots, onions, spices',
     allergens: ['Wheat (gluten)', 'Dairy'],
+    dietaryPreferences: [],
     dietaryNote: 'Contains beef',
   },
 ];
@@ -91,7 +123,8 @@ export const bakeItems = [
 export const bakeryTimeZone = 'Africa/Accra';
 export const WHATSAPP_NUMBER = '233551000000';
 export const PHONE_DISPLAY = '0551 000 000';
-export const openingHours = {
+
+export const openingHours: Record<Weekday, OpeningHours | null> = {
   Sunday: null,
   Monday: { open: 7, close: 17 },
   Tuesday: { open: 7, close: 17 },

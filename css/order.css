@@ -193,6 +193,12 @@
   line-height: var(--leading-tight);
 }
 
+.order-field-error {
+  margin: 0;
+  color: var(--destructive-color);
+  font-size: var(--text-sm);
+}
+
 .order-quantity-row {
   display: flex;
   flex-wrap: wrap;
@@ -224,7 +230,7 @@
     color 0.15s ease;
 }
 
-.order-add-btn:hover {
+.order-add-btn:hover:not(:disabled) {
   background: var(--primary-color);
   color: var(--primary-foreground-color);
 }
@@ -255,10 +261,18 @@
 .stepper .form-field {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 2.75rem;
+  padding-block: var(--space-2);
   border-radius: 0;
   text-align: center;
   appearance: textfield;
   -moz-appearance: textfield;
+}
+
+.stepper .form-field:focus-visible {
+  position: relative;
+  z-index: 1;
+  outline-offset: -3px;
 }
 
 .stepper .form-field::-webkit-inner-spin-button,
