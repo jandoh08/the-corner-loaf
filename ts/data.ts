@@ -30,8 +30,8 @@ export type BakeSchedule =
   | {
       kind: 'seasonal';
       season: string;
-      from: string;
-      until: string;
+      from: MonthDay;
+      until: MonthDay;
       days: 'daily' | readonly [BakeDay, ...BakeDay[]];
     };
 
@@ -40,6 +40,8 @@ export type Pricing =
   | { kind: 'slice-and-loaf'; slicePrice: number; loafPrice: number };
 
 export type BakeVariant = 'slice' | 'loaf';
+
+export type MonthDay = `${number}${number}-${number}${number}`;
 
 export type PreOrderRule =
   | { available: false; reason?: string }
@@ -165,10 +167,15 @@ export function getBakeDays(item: BakeItem): readonly BakeDay[] {
 
 export function isBakeItemActiveOnDate(
   item: BakeItem,
-  dateKey: string
+  monthDay: MonthDay
 ): boolean {
   if (item.schedule.kind !== 'seasonal') return true;
-  return dateKey >= item.schedule.from && dateKey <= item.schedule.until;
+
+  const { from, until } = item.schedule;
+  if (from <= until) {
+    return monthDay >= from && monthDay <= until;
+  }
+  return monthDay >= from || monthDay <= until;
 }
 
 export function getBakeItemPrice(

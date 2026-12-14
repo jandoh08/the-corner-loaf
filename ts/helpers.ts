@@ -1,6 +1,7 @@
 import {
   type BakeDay,
   type BakeItem,
+  type MonthDay,
   type Weekday,
   weekdays,
   bakeDays,
@@ -97,27 +98,25 @@ export function formatSlotTime(decimalHour: number): string {
   return formatTime12Hour(decimalHour, { includeMinutes: true });
 }
 
-export function getBakeryDateKey(date: Date = new Date()): string {
+export function getBakeryMonthDay(date: Date = new Date()): MonthDay {
   if (Number.isNaN(date.getTime())) {
-    throw new RangeError('Invalid date provided to getBakeryDateKey');
+    throw new RangeError('Invalid date provided to getBakeryMonthDay');
   }
 
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: bakeryTimeZone,
-    year: 'numeric',
     month: '2-digit',
     day: '2-digit',
   }).formatToParts(date);
-  const get = (type: 'year' | 'month' | 'day'): string =>
+  const get = (type: 'month' | 'day'): string =>
     parts.find((part) => part.type === type)?.value ?? '';
 
-  const year = get('year');
   const month = get('month');
   const day = get('day');
-  if (!year || !month || !day) {
-    throw new RangeError('Unable to resolve bakery date.');
+  if (!month || !day) {
+    throw new RangeError('Unable to resolve bakery month and day.');
   }
-  return `${year}-${month}-${day}`;
+  return `${month}-${day}` as MonthDay;
 }
 
 function getAccraUtcFallback(date: Date): BakeryTime {
@@ -293,11 +292,11 @@ export function getItemsForDay(
 ): BakeItem[] {
   if (day === 'Sunday') return [];
   const date = nowOrDate instanceof Date ? nowOrDate : new Date();
-  const dateKey = getBakeryDateKey(date);
+  const monthDay = getBakeryMonthDay(date);
   return bakeItems.filter(
     (product) =>
       getBakeDays(product).includes(day) &&
-      isBakeItemActiveOnDate(product, dateKey)
+      isBakeItemActiveOnDate(product, monthDay)
   );
 }
 
