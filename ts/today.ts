@@ -9,6 +9,7 @@ import {
   dietaryFilters,
   getBakeDays,
   getBakeItemPrice,
+  getProductMax,
   matchesDietaryFilter,
 } from './data.js';
 import type { BasketStore } from './basket.js';
@@ -88,12 +89,6 @@ interface InitBakesOptions {
 
 interface BakesController {
   refreshTimeState(now?: BakeryTime): void;
-}
-
-function getProductMax(product: BakeItem, fallback: number): number {
-  return product.preOrder.available
-    ? Math.min(fallback, product.preOrder.maxQuantity)
-    : fallback;
 }
 
 function getBasketProductQty(

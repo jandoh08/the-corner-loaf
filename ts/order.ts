@@ -7,6 +7,7 @@ import {
   bakeDays,
   getBakeDays,
   getBakeItemPrice,
+  getProductMax,
   openingHours,
   PHONE_DISPLAY,
   weekdays,
@@ -320,9 +321,7 @@ export function initOrderForm({
   const getEffectiveMax = (): number => {
     const product = getSelectedProduct();
     if (!product) return max;
-    return product.preOrder.available
-      ? Math.min(max, product.preOrder.maxQuantity)
-      : max;
+    return getProductMax(product, max);
   };
 
   const getEffectiveMinNotice = (): 1 | 2 | 3 => {

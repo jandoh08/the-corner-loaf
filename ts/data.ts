@@ -67,6 +67,19 @@ export interface BakeItem {
   dietaryNote?: string;
 }
 
+export function getProductMax(product: BakeItem, fallback: number): number {
+  if (!product.preOrder.available) return fallback;
+
+  const { maxQuantity } = product.preOrder;
+  if (!Number.isInteger(maxQuantity) || maxQuantity < 1) {
+    throw new RangeError(
+      `Pre-order max quantity for ${product.name} must be a positive integer.`
+    );
+  }
+
+  return Math.min(fallback, maxQuantity);
+}
+
 export const bakeItems: BakeItem[] = [
   {
     id: 'sourdough-loaf',

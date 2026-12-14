@@ -5,6 +5,7 @@ import {
   bakeDays,
   getBakeDays,
   getBakeItemPrice,
+  getProductMax,
 } from './data.js';
 import {
   createAccessiblePrice,
@@ -99,12 +100,6 @@ function isStoredEntry(entry: unknown): entry is [string, number] {
     typeof entry[0] === 'string' &&
     typeof entry[1] === 'number'
   );
-}
-
-function getProductMax(product: BakeItem, fallback: number): number {
-  return product.preOrder.available
-    ? Math.min(fallback, product.preOrder.maxQuantity)
-    : fallback;
 }
 
 function makeBasketKey(name: string, variant?: BakeVariant): string {
