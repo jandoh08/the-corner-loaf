@@ -1,14 +1,15 @@
 import {
   type Allergen,
-  type DietaryPreference,
+  type DietaryFilter,
   type BakeItem,
   type Weekday,
   ALL_BAKES,
   bakeDays,
   bakeItems,
-  dietaryPreferences,
+  dietaryFilters,
   getBakeDays,
   getBakeItemPrice,
+  matchesDietaryFilter,
 } from './data.js';
 import type { BasketStore } from './basket.js';
 import type { BakeryTime } from './helpers.js';
@@ -385,7 +386,7 @@ function renderDay(
   pendingSelections: Map<string, number>,
   addedFeedback: Map<string, number>,
   excludedAllergens: ReadonlySet<Allergen>,
-  selectedDietaryPreferences: ReadonlySet<DietaryPreference>
+  selectedDietaryPreferences: ReadonlySet<DietaryFilter>
 ): number {
   const isAll = day === ALL_BAKES;
 
@@ -437,7 +438,7 @@ function renderDay(
     (product) =>
       !product.allergens.some((allergen) => excludedAllergens.has(allergen)) &&
       Array.from(selectedDietaryPreferences).every((preference) =>
-        product.dietaryPreferences.includes(preference)
+        matchesDietaryFilter(product, preference)
       )
   );
 
@@ -520,7 +521,7 @@ export function initBakes({
   const allergenFilterTrigger =
     allergenFilter?.querySelector<HTMLElement>('summary');
   const excludedAllergens = new Set<Allergen>();
-  const selectedDietaryPreferences = new Set<DietaryPreference>();
+  const selectedDietaryPreferences = new Set<DietaryFilter>();
   const availableAllergens = getAvailableAllergens();
 
   if (allergenFilter) {
@@ -553,7 +554,7 @@ export function initBakes({
     );
     if (dietaryOptions) {
       dietaryOptions.replaceChildren(
-        ...dietaryPreferences.map((preference) => {
+        ...dietaryFilters.map((preference) => {
           const label = document.createElement('label');
           label.className = 'dietary-filter-option';
 
@@ -1140,7 +1141,7 @@ export function initBakes({
         excludedAllergens.delete(allergen);
       }
     } else {
-      const preference = dietaryPreferences.find(
+      const preference = dietaryFilters.find(
         (candidate) => candidate === input.value
       );
       if (!preference) return;

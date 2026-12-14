@@ -16,13 +16,18 @@ export const ALL_BAKES = 'All Bakes';
 const baseUrl = import.meta.env.BASE_URL;
 
 export type Allergen = 'Wheat (gluten)' | 'Dairy' | 'Eggs';
-export type DietaryPreference = 'Vegetarian' | 'Vegan' | 'Dairy-free';
+export type DietaryPreference = 'Vegetarian' | 'Vegan';
+export type DietaryFilter = DietaryPreference | 'Dairy-free';
 
 export const dietaryPreferences = [
   'Vegetarian',
   'Vegan',
-  'Dairy-free',
 ] as const satisfies readonly DietaryPreference[];
+
+export const dietaryFilters = [
+  ...dietaryPreferences,
+  'Dairy-free',
+] as const satisfies readonly DietaryFilter[];
 
 export type BakeSchedule =
   | { kind: 'daily' }
@@ -75,7 +80,7 @@ export const bakeItems: BakeItem[] = [
     imageAlt: 'Sourdough loaf with a floured, scored crust',
     ingredients: 'Unbleached wheat flour, water, sourdough starter, sea salt',
     allergens: ['Wheat (gluten)'],
-    dietaryPreferences: ['Vegetarian', 'Vegan', 'Dairy-free'],
+    dietaryPreferences: ['Vegetarian', 'Vegan'],
     dietaryNote: 'Vegan & dairy-free',
   },
   {
@@ -92,7 +97,7 @@ export const bakeItems: BakeItem[] = [
     imageAlt: 'Hearty whole wheat bread loaf with a textured crust',
     ingredients: 'Whole wheat flour, water, honey, yeast, sunflower oil, salt',
     allergens: ['Wheat (gluten)'],
-    dietaryPreferences: ['Vegetarian', 'Dairy-free'],
+    dietaryPreferences: ['Vegetarian'],
     dietaryNote: 'Dairy-free',
   },
   {
@@ -176,6 +181,23 @@ export function isBakeItemActiveOnDate(
     return monthDay >= from && monthDay <= until;
   }
   return monthDay >= from || monthDay <= until;
+}
+
+export function matchesDietaryFilter(
+  item: BakeItem,
+  filter: DietaryFilter
+): boolean {
+  if (filter === 'Dairy-free') {
+    return !item.allergens.includes('Dairy');
+  }
+  if (filter === 'Vegan') {
+    return (
+      item.dietaryPreferences.includes('Vegan') &&
+      !item.allergens.includes('Dairy') &&
+      !item.allergens.includes('Eggs')
+    );
+  }
+  return item.dietaryPreferences.includes(filter);
 }
 
 export function getBakeItemPrice(
