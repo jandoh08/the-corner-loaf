@@ -691,10 +691,13 @@
 
 .allergen-filter-trigger {
   position: relative;
-  display: grid;
-  width: 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 2.5rem;
   height: 2.5rem;
-  place-items: center;
+  padding: 0 var(--space-2);
   border: var(--border-width) solid var(--border-color);
   border-radius: var(--radius-full);
   background: var(--primary-foreground-color);
@@ -708,8 +711,14 @@
 }
 
 .allergen-filter-trigger svg {
+  flex: 0 0 auto;
   width: 1.25rem;
   height: 1.25rem;
+}
+
+.allergen-filter-label {
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .allergen-filter-trigger:hover {
@@ -819,12 +828,6 @@
 
 .dietary-filter-option input {
   accent-color: var(--primary-color);
-}
-
-.allergen-filter-note {
-  margin: var(--space-2) 0 0;
-  color: var(--muted-text-color);
-  font-size: var(--text-xs);
 }
 
 .day-pills {
@@ -1017,39 +1020,6 @@
   }
 }
 
-.menu-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-  margin-bottom: var(--space-6);
-}
-
-.menu-filter-btn {
-  min-height: 2.75rem;
-  padding: var(--space-1) var(--space-3);
-  border: var(--border-width) solid var(--border-color);
-  border-radius: var(--radius-md);
-  background: var(--primary-foreground-color);
-  color: var(--secondary-color);
-  font-family: inherit;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.menu-filter-btn:hover {
-  border-color: var(--primary-color);
-  color: var(--primary-color);
-}
-
-.menu-filter-btn[aria-pressed='true'] {
-  border-color: var(--primary-color);
-  background: var(--primary-color);
-  color: var(--primary-foreground-color);
-}
-
-.menu-filter-btn:focus-visible,
 .menu-filter-reset:focus-visible {
   outline: 3px solid var(--primary-color);
   outline-offset: 2px;
@@ -1066,13 +1036,4 @@
   font-size: var(--text-sm);
   font-weight: 700;
   cursor: pointer;
-}
-
-@media (forced-colors: active) {
-  .menu-filter-btn[aria-pressed='true'] {
-    border-color: Highlight;
-    background: Highlight;
-    color: HighlightText;
-    forced-color-adjust: none;
-  }
 }

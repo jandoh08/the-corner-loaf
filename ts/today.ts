@@ -18,12 +18,12 @@ import {
   type BakeryNow,
   type NowInput,
 } from './helpers';
-import type { BakeDay, BakeItem } from './types';
+import type { Allergen, BakeDay, BakeItem } from './types';
 
 export type SelectableDay = BakeDay | typeof ALL_BAKES;
 
 export type MenuFilter =
-  'all' | 'preorder' | 'dairy-free' | 'egg-free' | 'vegetarian' | 'vegan';
+  'preorder' | 'dairy-free' | 'egg-free' | 'vegetarian' | 'vegan';
 
 export interface BasketChangeMeta {
   type?: string;
@@ -65,7 +65,6 @@ interface TodayElements {
 const ADDED_FEEDBACK_MS = 1200;
 
 const MENU_FILTERS: readonly { id: MenuFilter; label: string }[] = [
-  { id: 'all', label: 'All' },
   { id: 'preorder', label: 'Pre-orderable' },
   { id: 'dairy-free', label: 'Dairy-free' },
   { id: 'egg-free', label: 'Egg-free' },
@@ -73,18 +72,16 @@ const MENU_FILTERS: readonly { id: MenuFilter; label: string }[] = [
   { id: 'vegan', label: 'Vegan' },
 ];
 
+function getAvailableAllergens(): Allergen[] {
+  return Array.from(new Set(bakeItems.flatMap((item) => item.allergens)));
+}
+
 function isSelectableDay(value: string): value is SelectableDay {
   return value === ALL_BAKES || bakeDays.some((day) => day === value);
 }
 
-function isMenuFilter(value: string): value is MenuFilter {
-  return MENU_FILTERS.some((filter) => filter.id === value);
-}
-
 function matchesMenuFilter(product: BakeItem, filter: MenuFilter): boolean {
   switch (filter) {
-    case 'all':
-      return true;
     case 'preorder':
       return product.preOrder.available;
     case 'dairy-free':
@@ -102,23 +99,17 @@ function matchesMenuFilter(product: BakeItem, filter: MenuFilter): boolean {
   }
 }
 
-function createFilterBar(activeFilter: MenuFilter): HTMLDivElement {
-  const group = document.createElement('div');
-  group.className = 'menu-filters';
-  group.setAttribute('role', 'group');
-  group.setAttribute('aria-label', 'Filter bakes by pre-order or allergens');
-
-  MENU_FILTERS.forEach(({ id, label }) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'menu-filter-btn';
-    btn.dataset.menuFilter = id;
-    btn.setAttribute('aria-pressed', String(id === activeFilter));
-    btn.textContent = label;
-    group.appendChild(btn);
-  });
-
-  return group;
+function matchesMenuFilters(
+  product: BakeItem,
+  excludedAllergens: ReadonlySet<Allergen>,
+  selectedFilters: ReadonlySet<MenuFilter>
+): boolean {
+  return (
+    !product.allergens.some((allergen) => excludedAllergens.has(allergen)) &&
+    Array.from(selectedFilters).every((filter) =>
+      matchesMenuFilter(product, filter)
+    )
+  );
 }
 
 function createScheduleTag(product: BakeItem): HTMLSpanElement {
@@ -453,7 +444,7 @@ function renderDay(
   today: BakeryNow['weekday'],
   todayAvailable: boolean,
   items: readonly BakeItem[],
-  activeFilter: MenuFilter,
+  hasFilters: boolean,
   elements: TodayElements,
   basketStore: BasketStore | undefined,
   pendingSelections: Map<string, number>,
@@ -488,19 +479,16 @@ function renderDay(
     empty.className = 'today-empty';
 
     const message = document.createElement('p');
-    if (activeFilter !== 'all') {
-      const filterLabel =
-        MENU_FILTERS.find((f) => f.id === activeFilter)?.label.toLowerCase() ??
-        activeFilter;
+    if (hasFilters) {
       message.textContent = isAll
-        ? `No ${filterLabel} bakes are on the menu right now.`
-        : `No ${filterLabel} bakes are scheduled for ${day}.`;
+        ? 'No bakes match your selected filters on the menu right now.'
+        : `No bakes match your selected filters for ${day}.`;
 
       const resetBtn = document.createElement('button');
       resetBtn.type = 'button';
       resetBtn.className = 'menu-filter-reset';
       resetBtn.dataset.resetFilter = 'true';
-      resetBtn.textContent = 'Show all bakes';
+      resetBtn.textContent = 'Clear filters';
 
       empty.append(message, resetBtn);
     } else {
@@ -536,14 +524,19 @@ function renderDay(
 function describeDay(
   day: SelectableDay,
   today: BakeryNow['weekday'],
-  itemCount: number
+  itemCount: number,
+  hasFilters = false
 ): string {
-  if (itemCount === 0) return `${day}: nothing scheduled`;
+  if (itemCount === 0) {
+    return hasFilters
+      ? `${day}: no bakes match selected filters`
+      : `${day}: nothing scheduled`;
+  }
 
   const countStr = `${itemCount} ${itemCount === 1 ? 'bake' : 'bakes'}`;
   const label = day === ALL_BAKES ? 'All bakes' : day;
 
-  return `${label}${day === today ? ' (today)' : ''}: ${countStr}`;
+  return `${label}${day === today ? ' (today)' : ''}: ${countStr}${hasFilters ? ' after filters' : ''}`;
 }
 
 function updateTodayMarker(
@@ -576,6 +569,67 @@ export function initBakes({
     statusSpoken: document.getElementById('bakes-note-spoken'),
   };
 
+  const allergenFilter =
+    document.querySelector<HTMLDetailsElement>('#allergen-filter');
+  const allergenFilterCount = allergenFilter?.querySelector<HTMLElement>(
+    '#allergen-filter-count'
+  );
+  const allergenFilterTrigger =
+    allergenFilter?.querySelector<HTMLElement>('summary');
+  const excludedAllergens = new Set<Allergen>();
+  const selectedFilters = new Set<MenuFilter>();
+  const availableAllergens = getAvailableAllergens();
+
+  if (allergenFilter) {
+    const allergenOptions = allergenFilter.querySelector<HTMLElement>(
+      '#allergen-filter-options'
+    );
+    if (allergenOptions) {
+      allergenOptions.replaceChildren(
+        ...availableAllergens.map((allergen) => {
+          const label = document.createElement('label');
+          label.className = 'allergen-filter-option';
+
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.value = allergen;
+          input.dataset.allergen = allergen;
+
+          const text = document.createElement('span');
+          text.textContent = allergen;
+
+          label.append(input, text);
+          return label;
+        })
+      );
+    }
+
+    const dietaryOptions = allergenFilter.querySelector<HTMLElement>(
+      '#dietary-filter-options'
+    );
+    if (dietaryOptions) {
+      dietaryOptions.replaceChildren(
+        ...MENU_FILTERS.map(({ id, label: filterLabel }) => {
+          const label = document.createElement('label');
+          label.className = 'dietary-filter-option';
+
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.value = id;
+          input.dataset.menuFilter = id;
+
+          const text = document.createElement('span');
+          text.textContent = filterLabel;
+
+          label.append(input, text);
+          return label;
+        })
+      );
+    }
+
+    allergenFilter.hidden = availableAllergens.length === 0;
+  }
+
   document.getElementById('today-loading')?.remove();
 
   const initialNow = getBakeryNow();
@@ -583,10 +637,36 @@ export function initBakes({
   let todayAvailable = Boolean(canOrderToday(initialNow));
   const { day: startDay, isToday } = getDefaultDay(initialNow);
   let selectedDay: SelectableDay = startDay;
-  let activeFilter: MenuFilter = 'all';
   let showingDefaultNote = !isToday;
   const pendingSelections = new Map<string, number>();
   const addedFeedback = new Map<string, ReturnType<typeof setTimeout>>();
+
+  const hasActiveFilters = () =>
+    excludedAllergens.size > 0 || selectedFilters.size > 0;
+
+  const syncFilterCount = () => {
+    const count = excludedAllergens.size + selectedFilters.size;
+    if (!allergenFilterCount) return;
+    allergenFilterCount.textContent = String(count);
+    allergenFilterCount.hidden = count === 0;
+  };
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !allergenFilter?.open) return;
+    allergenFilter.open = false;
+    allergenFilterTrigger?.focus();
+  });
+
+  document.addEventListener('click', (event) => {
+    if (
+      !allergenFilter?.open ||
+      !(event.target instanceof Node) ||
+      allergenFilter.contains(event.target)
+    ) {
+      return;
+    }
+    allergenFilter.open = false;
+  });
 
   const clearAddedFeedback = () => {
     addedFeedback.forEach((timerId) => clearTimeout(timerId));
@@ -619,31 +699,17 @@ export function initBakes({
     );
   };
 
-  const filterBar = createFilterBar(activeFilter);
-  const pickerContainer = elements.pills.closest('.day-picker');
-  if (pickerContainer) {
-    pickerContainer.after(filterBar);
-  } else {
-    elements.pills.after(filterBar);
-  }
-
-  const syncFilterButtons = () => {
-    filterBar
-      .querySelectorAll<HTMLButtonElement>('[data-menu-filter]')
-      .forEach((btn) => {
-        btn.setAttribute(
-          'aria-pressed',
-          String(btn.dataset.menuFilter === activeFilter)
-        );
-      });
-  };
-
-  const showDay = (day: SelectableDay): number => {
+  const showDay = (
+    day: SelectableDay,
+    { preservePending = false }: { preservePending?: boolean } = {}
+  ): number => {
     selectedDay = day;
-    pendingSelections.clear();
-    clearAddedFeedback();
+    if (!preservePending) {
+      pendingSelections.clear();
+      clearAddedFeedback();
+    }
     const items = getDayItems(day).filter((product) =>
-      matchesMenuFilter(product, activeFilter)
+      matchesMenuFilters(product, excludedAllergens, selectedFilters)
     );
 
     renderDay(
@@ -651,7 +717,7 @@ export function initBakes({
       today,
       todayAvailable,
       items,
-      activeFilter,
+      hasActiveFilters(),
       elements,
       basketStore,
       pendingSelections,
@@ -880,10 +946,12 @@ export function initBakes({
     const itemCount = showDay(input.value);
 
     if (elements.status) {
-      const filterLabel =
-        MENU_FILTERS.find((f) => f.id === activeFilter)?.label ?? '';
-      const suffix = activeFilter === 'all' ? '' : ` (${filterLabel})`;
-      elements.status.textContent = `${describeDay(selectedDay, today, itemCount)}${suffix}`;
+      elements.status.textContent = describeDay(
+        selectedDay,
+        today,
+        itemCount,
+        hasActiveFilters()
+      );
     }
 
     showingDefaultNote = false;
@@ -894,28 +962,43 @@ export function initBakes({
     updateSpokenStatus();
   });
 
-  filterBar.addEventListener('click', (event) => {
-    if (!(event.target instanceof Element)) return;
-    const btn = event.target.closest<HTMLButtonElement>('[data-menu-filter]');
-    const nextFilter = btn?.dataset.menuFilter;
-    if (
-      !nextFilter ||
-      !isMenuFilter(nextFilter) ||
-      nextFilter === activeFilter
-    ) {
-      return;
+  allergenFilter?.addEventListener('change', (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement)) return;
+
+    const allergen = availableAllergens.find(
+      (candidate) => candidate === input.value
+    );
+    if (allergen) {
+      if (input.checked) {
+        excludedAllergens.add(allergen);
+      } else {
+        excludedAllergens.delete(allergen);
+      }
+    } else {
+      const filter = MENU_FILTERS.find(
+        (candidate) => candidate.id === input.value
+      );
+      if (!filter) return;
+
+      if (input.checked) {
+        selectedFilters.add(filter.id);
+      } else {
+        selectedFilters.delete(filter.id);
+      }
     }
 
-    activeFilter = nextFilter;
-    syncFilterButtons();
-    const itemCount = showDay(selectedDay);
-
+    syncFilterCount();
+    const itemCount = showDay(selectedDay, { preservePending: true });
     if (elements.status) {
-      const filterLabel =
-        MENU_FILTERS.find((f) => f.id === activeFilter)?.label ?? '';
-      const suffix = activeFilter === 'all' ? '' : ` (${filterLabel})`;
-      elements.status.textContent = `${describeDay(selectedDay, today, itemCount)}${suffix}`;
+      elements.status.textContent = describeDay(
+        selectedDay,
+        today,
+        itemCount,
+        hasActiveFilters()
+      );
     }
+    updateSpokenStatus();
   });
 
   elements.products.addEventListener('keydown', (event) => {
@@ -940,14 +1023,22 @@ export function initBakes({
       '[data-reset-filter]'
     );
     if (resetFilterBtn) {
-      activeFilter = 'all';
-      syncFilterButtons();
-      const itemCount = showDay(selectedDay);
+      excludedAllergens.clear();
+      selectedFilters.clear();
+      allergenFilter
+        ?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+        .forEach((input) => {
+          input.checked = false;
+        });
+      syncFilterCount();
+      const itemCount = showDay(selectedDay, { preservePending: true });
+      allergenFilterTrigger?.focus();
       if (elements.status) {
         elements.status.textContent = describeDay(
           selectedDay,
           today,
-          itemCount
+          itemCount,
+          hasActiveFilters()
         );
       }
       return;

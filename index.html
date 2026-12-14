@@ -227,7 +227,56 @@
             <div class="day-pills" id="day-pills"></div>
           </fieldset>
 
-          <h3 id="day-label" class="day-label"></h3>
+          <div class="day-heading-row">
+            <h3 id="day-label" class="day-label"></h3>
+            <details class="allergen-filter" id="allergen-filter" hidden>
+              <summary
+                class="allergen-filter-trigger"
+                title="Filter menu by allergens and dietary preferences"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M4 5h16l-6.5 7.5v5l-3 1.5v-6.5L4 5z"></path>
+                </svg>
+                <span class="allergen-filter-label" aria-hidden="true"
+                  >Filter</span
+                >
+                <span class="sr-only"
+                  >Filter menu by allergens and dietary preferences</span
+                >
+                <span
+                  class="allergen-filter-count"
+                  id="allergen-filter-count"
+                  aria-hidden="true"
+                  hidden
+                ></span>
+              </summary>
+              <div class="allergen-filter-panel">
+                <fieldset class="allergen-filter-controls">
+                  <legend>Hide bakes containing</legend>
+                  <div
+                    class="allergen-filter-options"
+                    id="allergen-filter-options"
+                  ></div>
+                  <fieldset class="dietary-filter-controls">
+                    <legend>Show only</legend>
+                    <div
+                      class="dietary-filter-options"
+                      id="dietary-filter-options"
+                    ></div>
+                  </fieldset>
+                </fieldset>
+              </div>
+            </details>
+          </div>
           <p id="day-status" class="sr-only" role="status"></p>
 
           <ul class="today-products" id="today-products">
