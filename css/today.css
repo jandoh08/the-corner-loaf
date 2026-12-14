@@ -16,6 +16,72 @@
   margin-bottom: var(--space-4);
 }
 
+.copy-weekly-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--border-color);
+  border-radius: var(--radius-full);
+  background: var(--primary-foreground-color);
+  color: var(--secondary-color);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.copy-weekly-menu svg {
+  flex: 0 0 auto;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.copy-weekly-menu-copied-icon {
+  display: none;
+}
+
+.copy-weekly-menu.is-copied {
+  border-color: var(--secondary-color);
+  background: var(--secondary-color);
+  color: var(--primary-foreground-color);
+}
+
+.copy-weekly-menu.is-copied .copy-weekly-menu-icon {
+  display: none;
+}
+
+.copy-weekly-menu.is-copied .copy-weekly-menu-copied-icon {
+  display: block;
+}
+
+.copy-weekly-menu.is-copy-error {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+.copy-weekly-menu span {
+  font-size: var(--text-sm);
+}
+
+.copy-weekly-menu:hover {
+  border-color: var(--primary-color);
+  color: var(--primary-color);
+}
+
+.copy-weekly-menu.is-copied:hover {
+  border-color: var(--secondary-color);
+  color: var(--primary-foreground-color);
+}
+
+.copy-weekly-menu:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
 .bakes-intro {
   margin: var(--space-1) 0 0;
   color: var(--muted-text-color);
@@ -682,7 +748,6 @@
   position: relative;
   z-index: 2;
   width: fit-content;
-  margin-left: auto;
 }
 
 .allergen-filter[hidden] {
@@ -895,7 +960,8 @@
 
 .day-heading-row {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
   margin: 0 0 var(--space-4);
@@ -909,7 +975,8 @@
 
 .day-label {
   display: flex;
-  flex: 1;
+  flex: 1 1 9rem;
+  flex-wrap: wrap;
   align-items: center;
   min-width: 0;
   gap: var(--space-2);
@@ -919,16 +986,28 @@
 }
 
 .day-label-heading {
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  min-width: 0;
   gap: var(--space-2);
 }
 
 .day-label-name {
+  min-width: 0;
   font-family: var(--font-heading);
   font-size: var(--text-xl);
   font-weight: 700;
   color: var(--secondary-color);
+  overflow-wrap: anywhere;
+}
+
+.menu-heading-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
 }
 
 .day-label-today-badge {
@@ -948,6 +1027,11 @@
 }
 
 @media (max-width: 480px) {
+  .copy-weekly-menu span,
+  .allergen-filter-label {
+    display: none;
+  }
+
   .product-image {
     flex: 0 0 5rem;
     width: 5rem;

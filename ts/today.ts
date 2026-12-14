@@ -72,6 +72,43 @@ const MENU_FILTERS: readonly { id: MenuFilter; label: string }[] = [
   { id: 'vegan', label: 'Vegan' },
 ];
 
+const DAY_ABBREVIATIONS: Record<BakeDay, string> = {
+  Monday: 'Mon',
+  Tuesday: 'Tue',
+  Wednesday: 'Wed',
+  Thursday: 'Thu',
+  Friday: 'Fri',
+  Saturday: 'Sat',
+};
+
+function formatWeeklyMenuDays(item: BakeItem): string {
+  if (item.schedule.kind === 'daily') return 'Mon–Sat';
+
+  const { schedule } = item;
+  const days = schedule.days === 'daily' ? bakeDays : schedule.days;
+  const dayList = days.map((day) => DAY_ABBREVIATIONS[day]).join(', ');
+  return schedule.kind === 'seasonal'
+    ? `${schedule.season} (${dayList})`
+    : dayList;
+}
+
+function formatWeeklyMenu(): string {
+  const lines = bakeItems.map((item) => {
+    const name =
+      item.pricing.kind === 'single' && item.pricing.unitLabel
+        ? `${item.name} (${item.pricing.unitLabel})`
+        : item.name;
+    const price =
+      item.pricing.kind === 'single'
+        ? formatCurrency(item.pricing.price)
+        : `${formatCurrency(item.pricing.slicePrice)}/slice · ${formatCurrency(item.pricing.loafPrice)}/loaf`;
+    const walkInNote = item.preOrder.available ? '' : ' · Walk-in only';
+    return `${name} — ${price} (${formatWeeklyMenuDays(item)}${walkInNote})`;
+  });
+
+  return ['The Corner Loaf — This Week’s Menu', ...lines].join('\n');
+}
+
 function getAvailableAllergens(): Allergen[] {
   return Array.from(new Set(bakeItems.flatMap((item) => item.allergens)));
 }
@@ -568,6 +605,56 @@ export function initBakes({
     noteMessage: document.getElementById('bakes-note-message'),
     statusSpoken: document.getElementById('bakes-note-spoken'),
   };
+
+  const copyMenuButtonElement = document.getElementById('copy-weekly-menu');
+  const copyMenuButton =
+    copyMenuButtonElement instanceof HTMLButtonElement
+      ? copyMenuButtonElement
+      : null;
+  const copyMenuButtonLabel = document.getElementById('copy-weekly-menu-label');
+  const copyMenuStatus = document.getElementById('weekly-menu-copy-status');
+  let copyFeedbackTimeout: ReturnType<typeof setTimeout> | undefined;
+
+  if (copyMenuButton && copyMenuButtonLabel) {
+    copyMenuButton.addEventListener('click', async () => {
+      if (copyFeedbackTimeout) clearTimeout(copyFeedbackTimeout);
+
+      const resetCopyButton = () => {
+        copyMenuButton.classList.remove('is-copied', 'is-copy-error');
+        copyMenuButton.setAttribute('aria-label', "Copy this week's menu");
+        copyMenuButtonLabel.textContent = 'Copy';
+        if (copyMenuStatus) copyMenuStatus.textContent = '';
+      };
+
+      try {
+        copyMenuButton.classList.remove('is-copied', 'is-copy-error');
+        if (!navigator.clipboard?.writeText) {
+          throw new Error('Clipboard access is unavailable.');
+        }
+
+        await navigator.clipboard.writeText(formatWeeklyMenu());
+        copyMenuButton.classList.add('is-copied');
+        copyMenuButton.setAttribute(
+          'aria-label',
+          'Weekly menu copied to clipboard'
+        );
+        copyMenuButtonLabel.textContent = 'Copied!';
+        if (copyMenuStatus) {
+          copyMenuStatus.textContent = 'Weekly menu copied to clipboard.';
+        }
+        copyFeedbackTimeout = setTimeout(resetCopyButton, 2000);
+      } catch {
+        copyMenuButton.classList.add('is-copy-error');
+        copyMenuButton.setAttribute('aria-label', 'Copy failed');
+        copyMenuButtonLabel.textContent = 'Failed';
+        if (copyMenuStatus) {
+          copyMenuStatus.textContent =
+            'Could not copy the weekly menu. Check clipboard permissions and try again.';
+        }
+        copyFeedbackTimeout = setTimeout(resetCopyButton, 5000);
+      }
+    });
+  }
 
   const allergenFilter =
     document.querySelector<HTMLDetailsElement>('#allergen-filter');
