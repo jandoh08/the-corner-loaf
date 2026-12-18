@@ -45,8 +45,8 @@ describe('formatWeeklyMenuDays', () => {
       schedule: {
         kind: 'seasonal',
         season: 'Harmattan',
-        startMonthDay: '12-01',
-        endMonthDay: '02-28',
+        from: '12-01',
+        until: '02-28',
         days: ['Saturday'],
       },
     });
@@ -59,8 +59,8 @@ describe('formatWeeklyMenuDays', () => {
       schedule: {
         kind: 'seasonal',
         season: 'December',
-        startMonthDay: '12-01',
-        endMonthDay: '12-31',
+        from: '12-01',
+        until: '12-31',
         days: 'daily',
       },
     });
@@ -144,5 +144,42 @@ describe('matchesMenuFilters', () => {
         new Set<MenuFilter>(['vegan'])
       )
     ).toBe(false);
+  });
+
+  it('excludes off-season seasonal items from the weekly menu', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-06-15T09:00:00Z'));
+
+    const offSeasonItem: BakeItem = makeItem({
+      id: 'harmattan-spice-loaf',
+      name: 'Harmattan Spice Loaf',
+      schedule: {
+        kind: 'seasonal',
+        season: 'Harmattan',
+        from: '12-01',
+        until: '02-28',
+        days: ['Saturday'],
+      },
+    });
+
+    let menu = '';
+    try {
+      await jest.isolateModulesAsync(async () => {
+        const actualData =
+          jest.requireActual<typeof import('../ts/data')>('../ts/data');
+        jest.doMock('../ts/data', () => ({
+          ...actualData,
+          bakeItems: [...actualData.bakeItems, offSeasonItem],
+        }));
+
+        const { formatWeeklyMenu: loadMenu } = await import('../ts/today');
+        menu = loadMenu();
+      });
+    } finally {
+      jest.dontMock('../ts/data');
+      jest.useRealTimers();
+    }
+
+    expect(menu).not.toContain('Harmattan Spice Loaf');
   });
 });
