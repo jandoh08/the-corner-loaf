@@ -1,6 +1,7 @@
-﻿const { createDefaultPreset } = require('ts-jest');
-/** @type {import('jest').Config} */
+﻿/** @type {import('jest').Config} */
 module.exports = {
-  ...createDefaultPreset(),
   testEnvironment: 'jsdom',
+  transform: {
+    '^.+\\.tsx?$': '<rootDir>/jest.transformer.cjs',
+  },
 };
