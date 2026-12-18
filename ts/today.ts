@@ -93,18 +93,20 @@ export function formatWeeklyMenuDays(item: BakeItem): string {
 }
 
 export function formatWeeklyMenu(): string {
-  const lines = bakeItems.map((item) => {
-    const name =
-      item.pricing.kind === 'single' && item.pricing.unitLabel
-        ? `${item.name} (${item.pricing.unitLabel})`
-        : item.name;
-    const price =
-      item.pricing.kind === 'single'
-        ? formatCurrency(item.pricing.price)
-        : `${formatCurrency(item.pricing.slicePrice)}/slice · ${formatCurrency(item.pricing.loafPrice)}/loaf`;
-    const walkInNote = item.preOrder.available ? '' : ' · Walk-in only';
-    return `${name} — ${price} (${formatWeeklyMenuDays(item)}${walkInNote})`;
-  });
+  const lines = bakeItems
+    .filter((item) => isBakeItemActiveOnDate(item))
+    .map((item) => {
+      const name =
+        item.pricing.kind === 'single' && item.pricing.unitLabel
+          ? `${item.name} (${item.pricing.unitLabel})`
+          : item.name;
+      const price =
+        item.pricing.kind === 'single'
+          ? formatCurrency(item.pricing.price)
+          : `${formatCurrency(item.pricing.slicePrice)}/slice · ${formatCurrency(item.pricing.loafPrice)}/loaf`;
+      const walkInNote = item.preOrder.available ? '' : ' · Walk-in only';
+      return `${name} — ${price} (${formatWeeklyMenuDays(item)}${walkInNote})`;
+    });
 
   return ['The Corner Loaf — This Week’s Menu', ...lines].join('\n');
 }
