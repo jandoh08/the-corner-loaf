@@ -90,7 +90,7 @@ function getUnitLabel(product: BakeItem, variant: PriceVariant): string {
   return variant === 'loaf' ? 'loaf' : 'slice';
 }
 
-function getTimeSlots(day: Weekday, after = 0): SelectOption[] {
+export function getTimeSlots(day: Weekday, after = 0): SelectOption[] {
   const hours = openingHours[day];
   if (!hours) return [];
 
@@ -110,7 +110,7 @@ function getTimeSlots(day: Weekday, after = 0): SelectOption[] {
   return slots;
 }
 
-function getUpcomingDays(
+export function getUpcomingDays(
   weekday: Weekday,
   includeNextSameDay = false,
   minNoticeDays = 1

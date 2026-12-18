@@ -7,7 +7,7 @@ import { initOrderForm } from './order';
 import { initBakes } from './today';
 import type { NowInput } from './helpers';
 
-function initSafely<T>(initializer: () => T, name: string): T | null {
+export function initSafely<T>(initializer: () => T, name: string): T | null {
   try {
     return initializer();
   } catch (error) {
