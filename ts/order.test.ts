@@ -167,4 +167,25 @@ describe('initOrderForm', () => {
     expect(decodeURIComponent(link!.href)).toContain('Ama Mensah');
     expect(decodeURIComponent(link!.href)).toContain('Chin Chin');
   });
+
+  test('reconciles Friday-only basket items out when the day rolls over to Saturday', () => {
+    jest.setSystemTime(new Date('2026-12-18T10:00:00Z')); // Friday 10am
+    setupOrderDom();
+
+    const basketStore = createBasketStore();
+    const controller = initOrderForm({ basketStore })!;
+
+    basketStore.add('Sourdough Loaf', 1); // Tuesday & Friday only
+    basketStore.add('Chin Chin', 1); // Daily
+
+    expect(basketStore.has('Sourdough Loaf')).toBe(true);
+
+    controller.refreshAvailability({ weekday: 'Saturday', time: 9 });
+
+    expect(basketStore.has('Sourdough Loaf')).toBe(false);
+    expect(basketStore.has('Chin Chin')).toBe(true);
+    expect(
+      document.getElementById('order-schedule-notice')?.textContent
+    ).toContain('Sourdough Loaf');
+  });
 });
