@@ -7,6 +7,9 @@ const config: Config = {
   coverageProvider: 'v8',
   preset: 'ts-jest',
   testEnvironment: 'jsdom',
+  transform: {
+    '^.+\\.tsx?$': '<rootDir>/jest-transformer.cjs',
+  },
 };
 
 export default config;

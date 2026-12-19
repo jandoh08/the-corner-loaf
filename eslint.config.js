@@ -37,5 +37,14 @@ export default tseslint.config(
       globals: globals.node,
     },
   },
+  {
+    files: ['*.cjs'],
+    languageOptions: {
+      globals: globals.node,
+    },
+    rules: {
+      '@typescript-eslint/no-require-imports': 'off',
+    },
+  },
   eslintConfigPrettier
 );
