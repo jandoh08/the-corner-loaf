@@ -12,7 +12,9 @@
     "lint": "npm run typecheck && npm run lint:js && npm run lint:css",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "prepare": "husky"
+    "prepare": "husky",
+    "test": "jest",
+    "test:random": "jest --randomize"
   },
   "repository": {
     "type": "git",
