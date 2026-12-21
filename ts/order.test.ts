@@ -193,8 +193,11 @@ describe('initOrderForm', () => {
 
     expect(basketStore.has('Sourdough Loaf')).toBe(false);
     expect(basketStore.has('Chin Chin')).toBe(true);
-    expect(
-      document.getElementById('order-schedule-notice')?.textContent
-    ).toContain('Sourdough Loaf');
+    const scheduleNotice = document.getElementById(
+      'order-schedule-notice'
+    )?.textContent;
+    expect(scheduleNotice).toContain('Sourdough Loaf');
+    // Chin Chin stays in the basket, so the notice must not list it as removed.
+    expect(scheduleNotice).not.toContain('Chin Chin');
   });
 });
