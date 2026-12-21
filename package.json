@@ -13,8 +13,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky",
-    "test": "jest",
-    "test:random": "jest --randomize"
+    "test": "jest"
   },
   "repository": {
     "type": "git",

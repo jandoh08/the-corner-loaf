@@ -40,6 +40,7 @@ The Corner Loaf is an artisanal neighbourhood bakery located on Boundary Road in
 | `lint`         | `npm run lint`         | Runs TypeScript, ESLint and Stylelint checks                                    |
 | `format`       | `npm run format`       | Formats supported files using Prettier                                          |
 | `format:check` | `npm run format:check` | Checks Prettier formatting without modifying files                              |
+| `test`         | `npm test`             | Runs the Jest unit and DOM test suite with coverage reporting                   |
 
 ## Project structure
 
@@ -79,3 +80,9 @@ The project documentation is organised by module:
 - **Module 5 (EE05) — TypeScript Fundamentals & Menu Data Modeling**<br>
   👉 **[docs/ee05/ee05.md](docs/ee05/ee05.md)**<br>
   Covers the strict TypeScript migration, typed menu source of truth, runtime quantity guards, pre-order behavior, menu filters, responsive layout fixes, field validation, basket-confirmed ordering, and screenshots.
+
+- **Module 6 (EE06) — Front-End Testing Basics**<br>
+  👉 **[docs/ee06/ee06.md](docs/ee06/ee06.md)** (Joshua's investigation, tests, coverage gaps, and edge-case test)<br>
+  👉 **[docs/ee06/samuel-investigation.md](docs/ee06/samuel-investigation.md)** (Samuel's Saturday availability investigation)<br>
+  👉 **[docs/ee06/samuel-coverage.md](docs/ee06/samuel-coverage.md)** (Samuel's honest coverage explanation and extra empty-menu edge-case test)<br>
+  Covers the Saturday availability investigation, Jest + `ts-jest` test setup, unit and DOM test suites across core modules, honest coverage gaps, the `formatWeeklyMenu` and `refreshTimeState` fixes, and both edge-case tests.

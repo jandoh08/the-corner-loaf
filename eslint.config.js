@@ -4,7 +4,7 @@ import tseslint from 'typescript-eslint';
 import eslintConfigPrettier from 'eslint-config-prettier';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules'] },
+  { ignores: ['dist', 'node_modules', 'coverage'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -23,7 +23,16 @@ export default tseslint.config(
     },
   },
   {
-    files: ['*.config.js'],
+    files: ['**/*.test.ts', '**/*.spec.ts'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.jest,
+      },
+    },
+  },
+  {
+    files: ['*.config.{js,ts}'],
     languageOptions: {
       globals: globals.node,
     },
@@ -32,7 +41,6 @@ export default tseslint.config(
     files: ['*.cjs'],
     languageOptions: {
       globals: globals.node,
-      sourceType: 'commonjs',
     },
     rules: {
       '@typescript-eslint/no-require-imports': 'off',
