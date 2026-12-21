@@ -82,5 +82,7 @@ The project documentation is organised by module:
   Covers the strict TypeScript migration, typed menu source of truth, runtime quantity guards, pre-order behavior, menu filters, responsive layout fixes, field validation, basket-confirmed ordering, and screenshots.
 
 - **Module 6 (EE06) — Front-End Testing Basics**<br>
-  👉 **[docs/ee06/ee06.md](docs/ee06/ee06.md)**<br>
-  Covers the Saturday availability investigation, Jest + `ts-jest` test setup, unit and DOM test suites across core modules, honest coverage gaps, and the day-rollover basket reconciliation edge-case test.
+  👉 **[docs/ee06/ee06.md](docs/ee06/ee06.md)** (Joshua's investigation, tests, coverage gaps, and edge-case test)<br>
+  👉 **[docs/ee06/samuel-investigation.md](docs/ee06/samuel-investigation.md)** (Samuel's Saturday availability investigation)<br>
+  👉 **[docs/ee06/samuel-coverage.md](docs/ee06/samuel-coverage.md)** (Samuel's honest coverage explanation and extra empty-menu edge-case test)<br>
+  Covers the Saturday availability investigation, Jest + `ts-jest` test setup, unit and DOM test suites across core modules, honest coverage gaps, the `formatWeeklyMenu` and `refreshTimeState` fixes, and both edge-case tests.

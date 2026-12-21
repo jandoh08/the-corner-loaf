@@ -81,7 +81,7 @@ const DAY_ABBREVIATIONS: Record<BakeDay, string> = {
   Saturday: 'Sat',
 };
 
-function formatWeeklyMenuDays(item: BakeItem): string {
+export function formatWeeklyMenuDays(item: BakeItem): string {
   if (item.schedule.kind === 'daily') return 'Mon–Sat';
 
   const { schedule } = item;
@@ -92,24 +92,26 @@ function formatWeeklyMenuDays(item: BakeItem): string {
     : dayList;
 }
 
-function formatWeeklyMenu(): string {
-  const lines = bakeItems.map((item) => {
-    const name =
-      item.pricing.kind === 'single' && item.pricing.unitLabel
-        ? `${item.name} (${item.pricing.unitLabel})`
-        : item.name;
-    const price =
-      item.pricing.kind === 'single'
-        ? formatCurrency(item.pricing.price)
-        : `${formatCurrency(item.pricing.slicePrice)}/slice · ${formatCurrency(item.pricing.loafPrice)}/loaf`;
-    const walkInNote = item.preOrder.available ? '' : ' · Walk-in only';
-    return `${name} — ${price} (${formatWeeklyMenuDays(item)}${walkInNote})`;
-  });
+export function formatWeeklyMenu(): string {
+  const lines = bakeItems
+    .filter((item) => isBakeItemActiveOnDate(item))
+    .map((item) => {
+      const name =
+        item.pricing.kind === 'single' && item.pricing.unitLabel
+          ? `${item.name} (${item.pricing.unitLabel})`
+          : item.name;
+      const price =
+        item.pricing.kind === 'single'
+          ? formatCurrency(item.pricing.price)
+          : `${formatCurrency(item.pricing.slicePrice)}/slice · ${formatCurrency(item.pricing.loafPrice)}/loaf`;
+      const walkInNote = item.preOrder.available ? '' : ' · Walk-in only';
+      return `${name} — ${price} (${formatWeeklyMenuDays(item)}${walkInNote})`;
+    });
 
   return ['The Corner Loaf — This Week’s Menu', ...lines].join('\n');
 }
 
-function getAvailableAllergens(): Allergen[] {
+export function getAvailableAllergens(): Allergen[] {
   return Array.from(new Set(bakeItems.flatMap((item) => item.allergens)));
 }
 
@@ -136,7 +138,7 @@ function matchesMenuFilter(product: BakeItem, filter: MenuFilter): boolean {
   }
 }
 
-function matchesMenuFilters(
+export function matchesMenuFilters(
   product: BakeItem,
   excludedAllergens: ReadonlySet<Allergen>,
   selectedFilters: ReadonlySet<MenuFilter>
