@@ -86,11 +86,20 @@ describe('initOrderForm', () => {
     preorderRadio.checked = true;
     preorderRadio.dispatchEvent(new Event('change', { bubbles: true }));
 
-    const dayValues = Array.from(
+    // Saturday 9am: Sunday is closed and skipped, so Monday is two days away
+    // and must not be labelled "Tomorrow (Monday)".
+    const dayOptions = Array.from(
       document.querySelectorAll<HTMLOptionElement>('#order-day option')
-    ).map((opt) => opt.value);
-    expect(dayValues).not.toContain('Sunday');
-    expect(dayValues).toContain('Monday');
+    )
+      .filter((opt) => opt.value !== '')
+      .map((opt) => ({ value: opt.value, label: opt.textContent }));
+    expect(dayOptions).toEqual([
+      { value: 'Monday', label: 'Monday' },
+      { value: 'Tuesday', label: 'Tuesday' },
+      { value: 'Wednesday', label: 'Wednesday' },
+      { value: 'Thursday', label: 'Thursday' },
+      { value: 'Friday', label: 'Friday' },
+    ]);
 
     const daySelect = document.getElementById('order-day') as HTMLSelectElement;
     daySelect.value = 'Monday';
