@@ -65,6 +65,9 @@ export function initHeroStatus(onTick?: (now: BakeryNow) => void): void {
     document.removeEventListener('visibilitychange', onVisibilityChange);
   };
 
+  // A non-persisted pageshow only fires on a fresh page load, where the
+  // listeners below are already attached and start() has run. Only a page
+  // restored from the back/forward cache needs re-arming after pagehide.
   const onPageShow = (event: PageTransitionEvent) => {
     if (!event.persisted) return;
     document.removeEventListener('visibilitychange', onVisibilityChange);

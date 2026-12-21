@@ -25,7 +25,7 @@ The Corner Loaf is an artisanal neighbourhood bakery located on Boundary Road in
    ```bash
    npm run dev
    ```
-   Open the printed local URL (e.g., `http://localhost:5173/the-corner-loaf/` — the path suffix depends on `VITE_BASE_URL` and defaults to `/the-corner-loaf/` in `vite.config.js`) in your browser.
+   Open the local URL Vite prints, `http://localhost:5173${VITE_BASE_URL}`, in your browser. `VITE_BASE_URL` defaults to `/the-corner-loaf/` in `vite.config.js`.
 
 ### Available Scripts
 
@@ -34,8 +34,8 @@ The Corner Loaf is an artisanal neighbourhood bakery located on Boundary Road in
 | `dev`          | `npm run dev`          | Starts the Vite development server with Hot Module Replacement                  |
 | `build`        | `npm run build`        | Runs strict TypeScript validation, then builds the production site into `dist/` |
 | `preview`      | `npm run preview`      | Locally serves the production build in `dist/`                                  |
-| `typecheck`    | `npm run typecheck`    | Runs strict TypeScript validation without emitting JavaScript                   |
-| `lint:js`      | `npm run lint:js`      | Runs ESLint on JavaScript and TypeScript files (`--max-warnings 0`)             |
+| `typecheck`    | `npm run typecheck`    | Type-checks app code without Jest types, then the whole project with tests      |
+| `lint:js`      | `npm run lint:js`      | Runs ESLint on every file in the project (`eslint .`, `--max-warnings 0`)       |
 | `lint:css`     | `npm run lint:css`     | Runs Stylelint on CSS files                                                     |
 | `lint`         | `npm run lint`         | Runs TypeScript, ESLint and Stylelint checks                                    |
 | `format`       | `npm run format`       | Formats supported files using Prettier                                          |
@@ -48,8 +48,12 @@ The application source is organized into modular TypeScript files under `ts/`.
 `ts/script.ts` is the Vite entry point; `ts/types.ts` defines menu and order
 types, `ts/data.ts` is the structured menu and opening-hours source of truth,
 and `ts/helpers.ts` contains shared schedule and validation logic.
-`ts/today.ts`, `ts/order.ts`, `ts/basket.ts`, and the other modules render,
-validate and synchronize the customer-facing features.
+`ts/today.ts` (menu and day pills), `ts/order.ts` (order form),
+`ts/basket.ts` (basket store and drawer), `ts/contact.ts` (contact form and
+opening hours), `ts/hero.ts` (open/closed status and minute polling),
+`ts/nav.ts` (active navigation link) and `ts/info-bar.ts` (info bar height)
+render, validate and synchronize the customer-facing features. Tests sit beside
+the module they cover as `ts/*.test.ts`.
 
 [`tsconfig.json`](tsconfig.json) enables strict checks for the `ts/` source,
 including `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`. Vite
