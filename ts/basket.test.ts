@@ -136,13 +136,15 @@ describe('createBasketStore', () => {
   test('add caps at max and reports alreadyAtMax on further adds', () => {
     const store = createBasketStore({ max: 4 });
 
-    expect(store.add('Sourdough Loaf', 3)).toMatchObject({
+    expect(store.add('Sourdough Loaf', 3)).toEqual({
       added: true,
+      incremented: false,
       capped: false,
+      alreadyAtMax: false,
       qty: 3,
     });
 
-    expect(store.add('Sourdough Loaf', 3)).toMatchObject({
+    expect(store.add('Sourdough Loaf', 3)).toEqual({
       added: true,
       incremented: true,
       capped: true,
