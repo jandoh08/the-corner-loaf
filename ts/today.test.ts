@@ -110,7 +110,7 @@ describe('initBakes', () => {
     );
   });
 
-  test('refreshTimeState moves Today badge when day rolls over from Friday to Saturday', () => {
+  test('refreshTimeState moves Today badge and the menu to Saturday when the day rolls over from Friday', () => {
     jest.setSystemTime(new Date('2026-12-18T10:00:00Z')); // Friday 10am
     setupTodayDom();
     const controller = initBakes()!;
@@ -125,6 +125,42 @@ describe('initBakes', () => {
       '#day-pills input[value="Saturday"]'
     );
     const satLabel = satInput?.closest('label');
+    expect(satLabel?.textContent).toContain('Today');
+
+    // The menu itself must follow the rollover, not just the badge.
+    expect(satInput?.checked).toBe(true);
+    expect(document.querySelector('.day-label-name')?.textContent).toBe(
+      'Saturday'
+    );
+    const productsText = document.getElementById('today-products')?.textContent;
+    expect(productsText).toContain('Chin Chin');
+    expect(productsText).toContain('Butter Croissants');
+    expect(productsText).toContain('Banana Bread');
+    expect(productsText).not.toContain('Sourdough Loaf');
+  });
+
+  test('refreshTimeState keeps a day the customer picked manually across a rollover', () => {
+    jest.setSystemTime(new Date('2026-12-18T10:00:00Z')); // Friday 10am
+    setupTodayDom();
+    const controller = initBakes()!;
+
+    const tueInput = document.querySelector<HTMLInputElement>(
+      '#day-pills input[value="Tuesday"]'
+    )!;
+    tueInput.checked = true;
+    tueInput.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.querySelector('.day-label-name')?.textContent).toBe(
+      'Tuesday'
+    );
+
+    controller.refreshTimeState({ weekday: 'Saturday', time: 9 });
+
+    expect(document.querySelector('.day-label-name')?.textContent).toBe(
+      'Tuesday'
+    );
+    const satLabel = document
+      .querySelector('#day-pills input[value="Saturday"]')
+      ?.closest('label');
     expect(satLabel?.textContent).toContain('Today');
   });
 });

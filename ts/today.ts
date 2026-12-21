@@ -725,6 +725,8 @@ export function initBakes({
   const { day: startDay, isToday } = getDefaultDay(initialNow);
   let selectedDay: SelectableDay = startDay;
   let showingDefaultNote = !isToday;
+  // Once the customer picks a pill, rollovers must not override their choice.
+  let customerChoseDay = false;
   const pendingSelections = new Map<string, number>();
   const addedFeedback = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -1030,6 +1032,7 @@ export function initBakes({
     );
     if (!input || !isSelectableDay(input.value)) return;
 
+    customerChoseDay = true;
     const itemCount = showDay(input.value);
 
     if (elements.status) {
@@ -1289,6 +1292,16 @@ export function initBakes({
     todayAvailable = nextTodayAvailable;
 
     if (dayChanged) {
+      if (!customerChoseDay) {
+        const nextDefault = getDefaultDay(now);
+        selectedDay = nextDefault.day;
+        showingDefaultNote = !nextDefault.isToday;
+        if (elements.noteMessage) {
+          elements.noteMessage.textContent = showingDefaultNote
+            ? `Showing ${selectedDay}'s bakes`
+            : '';
+        }
+      }
       renderPills();
     }
 
