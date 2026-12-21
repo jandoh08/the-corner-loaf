@@ -88,6 +88,18 @@ describe('initBakes', () => {
     expect(
       document.querySelectorAll('#today-products .product-tag').length
     ).toBe(1);
+    const veganProductsText =
+      document.getElementById('today-products')?.textContent;
+    expect(veganProductsText).toContain('Sourdough Loaf');
+    for (const nonVegan of [
+      'Whole Wheat Loaf',
+      'Chin Chin',
+      'Butter Croissants',
+      'Banana Bread',
+      'Meat Pies',
+    ]) {
+      expect(veganProductsText).not.toContain(nonVegan);
+    }
 
     // Exclude Wheat (gluten) as well -> 0 matches, shows empty state + Clear filters
     const wheatCheckbox = document.querySelector<HTMLInputElement>(
