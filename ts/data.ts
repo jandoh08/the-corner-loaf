@@ -69,7 +69,6 @@ export const bakeItems: readonly BakeItem[] = [
     ingredients:
       'Wheat flour, sugar, butter, milk, eggs, nutmeg, vegetable oil',
     allergens: ['Wheat (gluten)', 'Dairy', 'Eggs'],
-    dietaryPreferences: [],
   },
   {
     id: 'butter-croissants',
@@ -115,7 +114,6 @@ export const bakeItems: readonly BakeItem[] = [
     ingredients:
       'Wheat flour, butter, minced beef, potatoes, carrots, onions, spices',
     allergens: ['Wheat (gluten)', 'Dairy'],
-    dietaryPreferences: [],
     dietaryNote: 'Contains beef',
   },
 ];

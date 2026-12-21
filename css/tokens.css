@@ -53,6 +53,15 @@
   --radius-md: 0.375rem;
   --radius-full: 999px;
 
+  /* Chevron icons, defined once. Data URIs cannot inherit currentColor, so
+     each stroke colour needs its own copy. */
+  --icon-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b4513' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 L8 10.5 L12.5 6'/%3E%3C/svg%3E");
+  --icon-chevron-select: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%234a2c0a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 L8 10.5 L12.5 6'/%3E%3C/svg%3E");
+  --icon-chevron-forced-colors: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='CanvasText' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 L8 10.5 L12.5 6'/%3E%3C/svg%3E");
+
+  /* Minimum tap size for interactive controls (WCAG 2.5.5 target size). */
+  --touch-target: 44px;
+
   --border-width: 1px;
   --border-width-thick: 2px;
 }

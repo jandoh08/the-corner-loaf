@@ -6,7 +6,7 @@
     "dev": "vite",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit",
     "lint:js": "eslint . --max-warnings 0",
     "lint:css": "stylelint \"css/**/*.css\"",
     "lint": "npm run typecheck && npm run lint:js && npm run lint:css",

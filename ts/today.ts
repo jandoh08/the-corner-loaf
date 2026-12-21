@@ -178,24 +178,29 @@ function createScheduleTag(product: BakeItem): HTMLSpanElement {
   return tag;
 }
 
-function createProductDialogPrice(product: BakeItem): HTMLSpanElement {
+function createSliceAndLoafPrice(
+  product: BakeItem,
+  extraClass = ''
+): HTMLSpanElement {
   if (product.pricing.kind === 'single') {
     return createAccessibleBakePrice(product, 'product-price');
   }
 
   const container = document.createElement('span');
-  container.className = 'product-price product-dialog-price';
+  container.className = extraClass
+    ? `product-price ${extraClass}`
+    : 'product-price';
 
   const lines = document.createElement('span');
-  lines.className = 'product-dialog-price-lines';
+  lines.className = 'product-price-lines';
   lines.setAttribute('aria-hidden', 'true');
 
   const slicePrice = document.createElement('span');
-  slicePrice.className = 'product-dialog-price-line';
+  slicePrice.className = 'product-price-line';
   slicePrice.textContent = formatCurrency(product.pricing.slicePrice, 'slice');
 
   const loafPrice = document.createElement('span');
-  loafPrice.className = 'product-dialog-price-line';
+  loafPrice.className = 'product-price-line';
   loafPrice.textContent = formatCurrency(product.pricing.loafPrice, 'loaf');
 
   lines.append(slicePrice, loafPrice);
@@ -206,6 +211,10 @@ function createProductDialogPrice(product: BakeItem): HTMLSpanElement {
 
   container.append(lines, accessiblePrice);
   return container;
+}
+
+function createProductDialogPrice(product: BakeItem): HTMLSpanElement {
+  return createSliceAndLoafPrice(product, 'product-dialog-price');
 }
 
 function createBasketControl(
@@ -370,7 +379,10 @@ function createProductCard(
   detailsButton.textContent = product.name;
   name.appendChild(detailsButton);
 
-  const price = createAccessibleBakePrice(product, 'product-price');
+  const price =
+    product.pricing.kind === 'single'
+      ? createAccessibleBakePrice(product, 'product-price')
+      : createSliceAndLoafPrice(product, 'product-price--stacked');
 
   header.append(name, price);
 

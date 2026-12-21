@@ -65,6 +65,9 @@
 
 .contact-field textarea.form-field {
   resize: vertical;
+
+  /* rows="5" sets the starting height; this floor stops vertical resizing
+     from shrinking the box below about four lines of text. */
   min-height: 7rem;
   width: 100%;
 }
