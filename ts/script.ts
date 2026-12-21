@@ -7,14 +7,18 @@ import { initOrderForm } from './order';
 import { initBakes } from './today';
 import type { NowInput } from './helpers';
 
+// Development-only error logging; production builds stay silent.
+function logDev(...args: unknown[]): void {
+  if (!import.meta.env.DEV) return;
+  // eslint-disable-next-line no-console
+  console.error(...args);
+}
+
 export function initSafely<T>(initializer: () => T, name: string): T | null {
   try {
     return initializer();
   } catch (error) {
-    if (import.meta.env.DEV) {
-      // eslint-disable-next-line no-console
-      console.error(`[init] ${name} failed`, error);
-    }
+    logDev(`[init] ${name} failed`, error);
     return null;
   }
 }
@@ -22,10 +26,10 @@ export function initSafely<T>(initializer: () => T, name: string): T | null {
 const basketStore =
   initSafely(() => createBasketStore(), 'basket store') ?? undefined;
 
-let orderController: ReturnType<typeof initOrderForm> | null = null;
-let basketDrawer: ReturnType<typeof initBasketDrawer> | null = null;
-
-orderController = initSafely(
+// The order form and basket drawer refer to each other through callbacks.
+// Both are const: each callback only runs after a user action, by which time
+// both controllers exist, so the forward reference to basketDrawer is safe.
+const orderController = initSafely(
   () =>
     initOrderForm({
       ...(basketStore ? { basketStore } : {}),
@@ -34,7 +38,7 @@ orderController = initSafely(
   'order form'
 );
 
-basketDrawer = initSafely(
+const basketDrawer = initSafely(
   () =>
     initBasketDrawer({
       ...(basketStore ? { store: basketStore } : {}),
@@ -54,16 +58,14 @@ basketDrawer = initSafely(
   'basket drawer'
 );
 
-const currentOrderController = orderController;
-
 const bakesController = initSafely(
   () =>
     initBakes({
       ...(basketStore ? { basketStore } : {}),
-      ...(currentOrderController
+      ...(orderController
         ? {
             canOrderToday: (now: NowInput) =>
-              currentOrderController.canOrderToday(now),
+              orderController.canOrderToday(now),
           }
         : {}),
       onFirstBasketAdd: (selection) =>

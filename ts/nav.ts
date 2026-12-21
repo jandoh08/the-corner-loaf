@@ -1,4 +1,8 @@
-const FULLY_VISIBLE_BONUS = 1000;
+// Sections are scored by their visible height in pixels. A section that is
+// almost fully in view gets this bonus, which is larger than any realistic
+// viewport height, so it always beats a section that is only partly visible.
+const FULLY_VISIBLE_SCORE_BONUS_PX = 1000;
+const MOSTLY_VISIBLE_RATIO = 0.85;
 
 export function initActiveNav(): void {
   if (!('IntersectionObserver' in window)) return;
@@ -62,8 +66,8 @@ export function initActiveNav(): void {
       const visibleHeight = entry.intersectionRect.height;
       // Favor a short section when it is almost entirely visible in the active zone.
       const score =
-        entry.intersectionRatio >= 0.85
-          ? visibleHeight + FULLY_VISIBLE_BONUS
+        entry.intersectionRatio >= MOSTLY_VISIBLE_RATIO
+          ? visibleHeight + FULLY_VISIBLE_SCORE_BONUS_PX
           : visibleHeight;
 
       if (score > bestScore) {
@@ -125,7 +129,9 @@ export function initActiveNav(): void {
     isObserving = false;
   };
 
-  // Update immediately when a nav link is clicked so feedback feels instant.
+  // Update immediately when a nav link is activated so feedback feels instant.
+  // Anchors fire 'click' for Enter as well as pointer clicks, so keyboard
+  // users get the same aria-current update without a separate key handler.
   navLinks.forEach((link) => {
     link.addEventListener('click', () => {
       const id = link.getAttribute('href')?.slice(1) ?? '';
