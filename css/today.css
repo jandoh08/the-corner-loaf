@@ -161,7 +161,7 @@
 
 .product-header {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--space-2);
@@ -169,7 +169,7 @@
 
 .product-name {
   margin: 0;
-  flex: 1 1 8rem;
+  flex: 1 1 auto;
   min-width: 0;
   font-family: var(--font-heading);
   font-size: var(--text-lg);
@@ -202,7 +202,7 @@
 }
 
 .product-price {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   max-width: 100%;
   margin: 0;
   font-family: var(--font-body);
@@ -216,6 +216,27 @@
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
+}
+
+.product-price--stacked {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.product-price-lines {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.product-price--stacked .product-price-lines {
+  align-items: flex-end;
+  gap: 0.125rem;
+}
+
+.product-price-line {
+  white-space: nowrap;
 }
 
 .product-description {
@@ -239,6 +260,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 
 .product-details-cue {
@@ -565,17 +587,6 @@
 .product-dialog-price {
   align-items: flex-start;
   font-size: var(--text-sm);
-}
-
-.product-dialog-price-lines {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-}
-
-.product-dialog-price-line {
-  white-space: nowrap;
 }
 
 .product-dialog-variant {
