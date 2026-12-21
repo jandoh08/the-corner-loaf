@@ -12,6 +12,12 @@
   top: var(--space-2);
 }
 
+/* The skip link moves focus to <main> (tabindex="-1") so the next Tab starts
+   inside the content. <main> is not a control, so it needs no focus ring. */
+main[tabindex='-1']:focus {
+  outline: none;
+}
+
 header {
   position: sticky;
   top: calc(-1 * var(--info-bar-height, 0px));
@@ -72,8 +78,8 @@ header {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: var(--touch-target);
+  height: var(--touch-target);
   padding: 0;
   border: var(--border-width) solid var(--primary-color);
   border-radius: var(--radius-md);
@@ -113,8 +119,8 @@ header {
   font-size: var(--text-sm);
   font-weight: 500;
   text-decoration: none;
-  min-height: 44px;
-  min-width: 44px;
+  min-height: var(--touch-target);
+  min-width: var(--touch-target);
 }
 
 .nav-links a:hover {
@@ -167,7 +173,7 @@ header {
     gap: var(--space-1) var(--space-3);
   }
 
-  .info-links a:nth-child(2) span {
+  .info-links .info-phone {
     padding-left: var(--space-1);
   }
 

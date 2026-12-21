@@ -11,7 +11,7 @@
 }
 
 .faq-list .section-intro {
-  padding-bottom: 1.5rem;
+  padding-bottom: var(--space-5);
 }
 
 .faq-item[open] {
@@ -57,7 +57,7 @@
   height: 1.75rem;
   border-radius: 50%;
   background-color: var(--accent-color);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238b4513' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 L8 10.5 L12.5 6'/%3E%3C/svg%3E");
+  background-image: var(--icon-chevron);
   background-position: center;
   background-repeat: no-repeat;
   background-size: 0.875rem 0.875rem;
@@ -96,6 +96,6 @@
     forced-color-adjust: none;
     border: 1px solid ButtonText;
     background-color: Canvas;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='CanvasText' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 6 L8 10.5 L12.5 6'/%3E%3C/svg%3E");
+    background-image: var(--icon-chevron-forced-colors);
   }
 }
