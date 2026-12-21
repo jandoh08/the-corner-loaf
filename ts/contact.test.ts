@@ -117,8 +117,23 @@ describe('initContactForm', () => {
     );
     expect(openSpy).toHaveBeenCalledTimes(1);
 
-    // Cooldown releases after 1000ms
-    jest.advanceTimersByTime(1000);
+    // Still blocked just before the 1000ms cooldown ends
+    jest.advanceTimersByTime(999);
+    form.dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true })
+    );
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(submitBtn.getAttribute('aria-disabled')).toBe('true');
+
+    // Cooldown releases at 1000ms and the form accepts a new submit
+    jest.advanceTimersByTime(1);
     expect(submitBtn.hasAttribute('aria-disabled')).toBe(false);
+    form.dispatchEvent(
+      new Event('submit', { bubbles: true, cancelable: true })
+    );
+    expect(openSpy).toHaveBeenCalledTimes(2);
+    expect(decodeURIComponent(String(openSpy.mock.calls[1]?.[0]))).toContain(
+      'Another message'
+    );
   });
 });
